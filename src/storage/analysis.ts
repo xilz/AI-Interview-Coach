@@ -10,5 +10,5 @@ export class InterviewPersistenceError extends Error {
 
 export async function persistAnalysis(record: Interview, analysis: InterviewAnalysis): Promise<Interview> {
   const updated = { ...record, analysis, status: 'analyzed' as const, error: undefined, updatedAt: new Date().toISOString() }
-  try { await updateInterview(updated); return updated } catch (error) { throw new InterviewPersistenceError(error) }
+  try { return await updateInterview(updated) } catch (error) { throw new InterviewPersistenceError(error) }
 }

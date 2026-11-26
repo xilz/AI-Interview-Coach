@@ -1,3 +1,6 @@
+import { AnswerReconstruction } from './AnswerReconstruction'
+import { normalizeUploadRole, uploadRoleError } from './uploadValidation'
+import { FolderWorkspace, FolderNavigation, InterviewHistory, StorageBanner } from './folderWorkspace'
 import { useState, type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react'
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
@@ -8,6 +11,7 @@ import { getInterview, getCoachMessages, saveCoachMessages, updateInterview } fr
 import { migrateLegacyInterview } from './storage/migrate'
 import { loadInterviewHistory, loadInterviewReview, shouldSkipAnalysis } from './storage/recovery'
 import { fetchWithTimeout } from './request'
+import { analysisRequestKey, normalizeAnalysisContext } from './analysisRequestKey'
 import { persistTranscribedInterview } from './storage/upload'
 import { InterviewPersistenceError, persistAnalysis } from './storage/analysis'
 import type { CoachMessage as StoredCoachMessage, Interview } from './storage/types'
@@ -38,18 +42,15 @@ function Shell({ children }: { children: ReactNode }) {
   return <div className="app-shell">
     {sidebarOpen && <><button className="sidebar-scrim" aria-label="Close menu" onClick={() => setSidebarOpen(false)} /><aside className="sidebar">
       <button className="new-interview" onClick={() => navigate('/upload')}><Icon name="plus" /> <span>Start New</span><span className="shortcut">⌘ K</span></button>
-      <div className="side-label">FOLDERS</div>
-      <nav className="folder-list" aria-label="Interview folders">
-        {['All Interviews', 'AI Product Manager', 'Software Engineer', 'Other positions'].map((folder, i) => <button key={folder} className={`folder-item ${i === 0 ? 'selected' : ''}`}><Icon name="folder" size={16}/><span>{folder}</span>{i === 0 && <span className="folder-count">3</span>}</button>)}
-      </nav>
-      <div className="history-heading"><span className="side-label">RECENT</span><button aria-label="More interview history">···</button></div>
+      <div className="side-label">岗位方向</div>
+      <FolderNavigation />
+      <div className="history-heading"><span className="side-label">RECENT</span><Link to="/history">查看全部</Link></div>
       <div className="history-list">{historyError ? <p>{historyError}</p> : interviews.map((item) => <button className="history-item" key={item.id} onClick={() => navigate(`/interview/${encodeURIComponent(item.id)}`)}>
         <span className="history-role">{item.role}</span><span className="history-meta">{item.round} · {item.company}</span><span className="history-date">{new Date(item.updatedAt).toLocaleDateString()}</span>
       </button>)}</div>
-      <div className="sidebar-foot"><span className="avatar-small">JD</span><div><strong>Jordan Davis</strong><small>Personal workspace</small></div><span className="more">···</span></div>
     </aside></>}
-    <header className="topbar"><div className="topbar-left"><button className="icon-button menu-button" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}><Icon name="menu" size={20}/></button><Link to="/" className="brand"><span className="brand-mark"><Icon name="spark" size={17}/></span><span>interview<span className="brand-light">coach</span></span></Link></div><button className="profile-button"><span className="avatar">JD</span><span>My Profile</span><span className="profile-caret">⌄</span></button></header>
-    <main className="main-area">{children}</main>
+    <header className="topbar"><div className="topbar-left"><button className="icon-button menu-button" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}><Icon name="menu" size={20}/></button><Link to="/" className="brand"><span className="brand-mark"><Icon name="spark" size={17}/></span><span>interview<span className="brand-light">coach</span></span></Link></div></header>
+    <main className="main-area"><StorageBanner />{children}</main>
   </div>
 }
 
@@ -72,7 +73,9 @@ function Upload() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!file || !role || !round) {
+    const roleError = uploadRoleError(role)
+    if (roleError) { setError(roleError); return }
+    if (!file || !round || uploading) {
       return
     }
 
@@ -100,7 +103,7 @@ function Upload() {
       // 暂时把分析结果保存下来，后面的 Processing 页面会继续使用
       const legacyData = {
           id: interviewId, filename: data.filename, transcript: data.transcript,
-          role, round, company, jd,
+          role: normalizeUploadRole(role), round, company, jd,
         }
       sessionStorage.setItem(
         'interviewData',
@@ -188,6 +191,8 @@ function Upload() {
             <select
               id="position"
               value={role}
+              aria-describedby="role-help"
+              onBlur={() => { if (uploadRoleError(role)) setError(uploadRoleError(role)) }}
               onChange={(e) => setRole(e.target.value)}
               required
             >
@@ -230,6 +235,7 @@ function Upload() {
           </div>
         </div>
 
+        <p id="role-help" className="home-hint">Target Role 为必填项，请填写实际岗位名称，不能只输入空格。</p>
         <div className="field-block">
           <label htmlFor="company">
             Company <span className="optional">Optional</span>
@@ -280,7 +286,7 @@ function Upload() {
           <button
             className="primary-button"
             type="submit"
-            disabled={!file || !role || !round || uploading}
+            disabled={!file || !!uploadRoleError(role) || !round || uploading}
           >
             {uploading ? 'Uploading...' : 'Start analysis'}
             {!uploading && <Icon name="chevron" size={16} />}
@@ -300,8 +306,10 @@ type AnalysisRequest = {
 
 const analysisRequestsInFlight = new Map<string, AnalysisRequest>()
 
-function subscribeToAnalysis(transcript: string) {
-  let entry = analysisRequestsInFlight.get(transcript)
+function subscribeToAnalysis(interview: Pick<Interview, 'transcript' | 'jd' | 'role' | 'round'>) {
+  const context = normalizeAnalysisContext(interview)
+  const requestKey = analysisRequestKey(interview)
+  let entry = analysisRequestsInFlight.get(requestKey)
   if (entry?.cancelTimer) {
     clearTimeout(entry.cancelTimer)
     entry.cancelTimer = undefined
@@ -311,7 +319,7 @@ function subscribeToAnalysis(transcript: string) {
     const promise = fetchWithTimeout('http://127.0.0.1:8000/api/interviews/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transcript }),
+      body: JSON.stringify(context),
       signal: controller.signal,
     }, 10 * 60 * 1000, 'Interview analysis').then(async (response) => {
       const data = await response.json()
@@ -319,10 +327,10 @@ function subscribeToAnalysis(transcript: string) {
       return data
     })
     entry = { controller, promise, subscribers: 0 }
-    analysisRequestsInFlight.set(transcript, entry)
+    analysisRequestsInFlight.set(requestKey, entry)
     const clearRequest = () => {
-      if (analysisRequestsInFlight.get(transcript) === entry) {
-        analysisRequestsInFlight.delete(transcript)
+      if (analysisRequestsInFlight.get(requestKey) === entry) {
+        analysisRequestsInFlight.delete(requestKey)
       }
     }
     promise.then(clearRequest, clearRequest)
@@ -340,9 +348,9 @@ function subscribeToAnalysis(transcript: string) {
         // Defer abort by one task so StrictMode's immediate effect replay can
         // resubscribe to the same request instead of issuing a second one.
         entry!.cancelTimer = setTimeout(() => {
-          if (entry!.subscribers === 0 && analysisRequestsInFlight.get(transcript) === entry) {
+          if (entry!.subscribers === 0 && analysisRequestsInFlight.get(requestKey) === entry) {
             entry!.controller.abort()
-            analysisRequestsInFlight.delete(transcript)
+            analysisRequestsInFlight.delete(requestKey)
           }
         }, 0)
       }
@@ -397,7 +405,7 @@ function Processing() {
           if (record) await updateInterview({ ...record, status: 'analyzing', error: undefined, updatedAt: new Date().toISOString() })
         } catch (storageError) { console.error('Interview persistence unavailable:', storageError) }
         if (!analysisData) {
-          const analysisRequest = subscribeToAnalysis(interviewData.transcript)
+          const analysisRequest = subscribeToAnalysis({ transcript: interviewData.transcript, jd: record?.jd ?? interviewData.jd, role: record?.role ?? interviewData.role, round: record?.round ?? interviewData.round })
           releaseAnalysis = analysisRequest.release
           try {
             analysisData = await analysisRequest.promise
@@ -657,10 +665,12 @@ function Overview() {
         <div className="question-list">
           {qaAnalysis.map((item: any, index: number) => (
             <QuestionCard
-              key={index}
+              key={`${interviewData.id}:${index}`}
+              interview={interviewData}
+              index={index}
               number={`Q${index + 1}`}
               question={item.question}
-              label={isAssessmentLevel(item.overall_assessment) ? item.overall_assessment : 'Good'}
+              label={item.role_status === 'uncertain' ? 'Role uncertain' : isAssessmentLevel(item.overall_assessment) ? item.overall_assessment : 'Good'}
               detail={item}
               onToggle={(expanded) =>
                 {
@@ -680,12 +690,16 @@ function Overview() {
 }
 
 function QuestionCard({
+  interview,
+  index,
   number,
   question,
   label,
   detail,
   onToggle,
 }: {
+  interview: Interview
+  index: number
   number: string
   question: string
   label: string
@@ -792,10 +806,12 @@ function QuestionCard({
 
       {expanded && (
         <div className="inline-detail">
+          {detail?.role_status && <p className="qa-role-notice">{detail.role_status === 'uncertain' ? '说话人归属不确定，未评价此回答。' : '角色由对话推断，未经人工确认。'}</p>}
+          {Array.isArray(detail?.turns) && detail.turns.length > 0 && <details className="dimensions-disclosure"><summary>原始追问与回答</summary>{detail.turns.map((turn: any, index: number) => <p className="answer-verbatim" key={index}><strong>{turn.role === 'interviewer' ? '提问' : turn.role === 'candidate' ? '回答（推断）' : '角色不确定'}：</strong>{turn.quote}</p>)}</details>}
           {(typeof detail?.answer === 'string' && detail.answer.trim()) && (
-            <div className="detail-section answer-section">
+            <div className="detail-section answer-section reading-prose">
               <div className="eyebrow">YOUR ANSWER</div>
-              <p>{detail.answer}</p>
+              <p className="answer-verbatim">{detail.answer}</p>
             </div>
           )}
 
@@ -804,11 +820,11 @@ function QuestionCard({
               {hasFeedback && (
                 <div className="ai-feedback-part">
                   <h3>OVERALL FEEDBACK</h3>
-                  {visibleFeedbackSummary && <div className="feedback-prose"><ReactMarkdown remarkPlugins={[remarkGfm]}>{visibleFeedbackSummary}</ReactMarkdown></div>}
+                  {visibleFeedbackSummary && <div className="feedback-prose reading-prose"><ReactMarkdown remarkPlugins={[remarkGfm]}>{visibleFeedbackSummary}</ReactMarkdown></div>}
                   {visibleImprovementDetails.filter((item) => item.issue || item.evidence).map((item, index) => (
-                    <p className="feedback-evidence" key={`${item.issue}-${index}`}>
-                      <strong>{combineIssueAndEvidence(item.issue, item.evidence)}</strong>
-                    </p>
+                    <div className="feedback-evidence reading-prose" key={`${item.issue}-${index}`}>
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{combineIssueAndEvidence(item.issue, item.evidence)}</ReactMarkdown>
+                    </div>
                   ))}
                 </div>
               )}
@@ -817,12 +833,12 @@ function QuestionCard({
                 <div className="ai-feedback-part next-time">
                   <h3>NEXT TIME</h3>
                   {nextTime.steps.map((step, index) => (
-                    <div className="feedback-prose next-time-copy" key={`next-step-${index}`}>
+                    <div className="feedback-prose reading-prose next-time-copy" key={`next-step-${index}`}>
                       <ReactMarkdown remarkPlugins={[remarkGfm]}>{step}</ReactMarkdown>
                     </div>
                   ))}
                   {nextTime.examples.map((example, index) => (
-                    <div className="reference-example" key={`next-example-${index}`}>
+                    <div className="reference-example reading-prose" key={`next-example-${index}`}>
                       <strong>Reference example — adapt to your real experience</strong>
                       <ReactMarkdown remarkPlugins={[remarkGfm]}>{example}</ReactMarkdown>
                     </div>
@@ -846,6 +862,7 @@ function QuestionCard({
               </div>
             </details>
           )}
+          {detail?.role_status !== 'uncertain' && <AnswerReconstruction interview={interview} index={index} question={question || ''} answer={detail?.answer || ''} feedback={JSON.stringify(detail)} />}
         </div>
       )}
     </div>
@@ -983,7 +1000,7 @@ function CoachBar({ reference, interviewData, open, onOpenChange }: { reference:
       <div ref={messagesContainerRef} className="coach-messages" aria-live="polite">
         {messages.length === 0 && <div className="coach-empty">你可以询问回答中的亮点、改进方式，或怎样更清楚地组织表达。</div>}
         {messages.map((message, index) => <div key={index} className={`chat-row ${message.role} ${message.error ? 'chat-error' : ''}`}>
-          <div className="chat-bubble">{message.role === 'assistant' ? <><ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>{loading && index === messages.length - 1 && <span className="typing-cursor"/>}{message.error && <button className="retry-message" onClick={() => setPrompt(messages[index - 1]?.content || '')}>重试此问题</button>}</> : message.content}</div>
+          <div className="chat-bubble reading-prose">{message.role === 'assistant' ? <><ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>{loading && index === messages.length - 1 && <span className="typing-cursor"/>}{message.error && <button className="retry-message" onClick={() => setPrompt(messages[index - 1]?.content || '')}>重试此问题</button>}</> : message.content}</div>
         </div>)}
       </div>
       <form className="coach-composer" onSubmit={handleSubmit}>
@@ -996,6 +1013,6 @@ function CoachBar({ reference, interviewData, open, onOpenChange }: { reference:
 
 function NotFound() { return <div className="not-found"><h1>Interview workspace</h1><p>This sample page is not available.</p><Link to="/">Back to workspace</Link></div> }
 
-function App() { return <Shell><Routes><Route path="/" element={<Home/>}/><Route path="/upload" element={<Upload/>}/><Route path="/processing" element={<Processing/>}/><Route path="/interview/:id" element={<Overview/>}/><Route path="*" element={<NotFound/>}/></Routes></Shell> }
+function App() { return <FolderWorkspace><Shell><Routes><Route path="/history" element={<InterviewHistory/>}/><Route path="/" element={<Home/>}/><Route path="/upload" element={<Upload/>}/><Route path="/processing" element={<Processing/>}/><Route path="/interview/:id" element={<Overview/>}/><Route path="*" element={<NotFound/>}/></Routes></Shell></FolderWorkspace> }
 
 export default App
