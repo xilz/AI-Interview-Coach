@@ -91,11 +91,47 @@ def normalize_source(value):
     return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", value)).strip()
 
 
+def candidate_source_fragments(pair, transcript):
+    if 'turns' not in pair and 'role_status' not in pair:
+        # Compatibility for legacy Q&A with a verbatim contiguous answer.
+        answer = pair.get('answer', '')
+        return [answer] if normalize_source(answer) and normalize_source(answer) in normalize_source(transcript) else []
+
+    turns = pair.get('turns')
+    if pair.get('role_status') != 'inferred' or not isinstance(turns, list):
+        return []
+    fragments = []
+    end = 0
+    has_interviewer = False
+    for turn in turns:
+        if not isinstance(turn, dict) or turn.get('role') not in ('candidate', 'interviewer'):
+            return []
+        quote, start = turn.get('quote'), turn.get('start')
+        if not isinstance(quote, str) or not quote.strip() or type(start) is not int:
+            return []
+        if start < end or transcript[start:start + len(quote)] != quote:
+            return []
+        end = start + len(quote)
+        if turn['role'] == 'candidate':
+            fragments.append(quote)
+        else:
+            has_interviewer = True
+    return fragments if has_interviewer else []
+
+
 def prepare_qa_sources(qa_pairs, transcript):
     """Server-owned stable IDs within a transcript; model identity claims are ignored."""
     scope = hashlib.sha256(transcript.encode()).hexdigest()[:16]
-    return [dict(pair, qa_id=f"qa-{scope}-{index}", speaker_verification='unverified')
+    return [dict(pair, qa_id=f"qa-{scope}-{index}", speaker_verification='unverified',
+                 source_fragments=candidate_source_fragments(pair, transcript))
             for index, pair in enumerate(qa_pairs)]
+
+
+def evidence_matches(pair, quote):
+    fragments = pair.get('source_fragments')
+    if fragments is None:
+        fragments = [pair.get('answer', '')] if 'turns' not in pair and 'role_status' not in pair else []
+    return bool(quote) and any(quote in normalize_source(fragment) for fragment in fragments)
 
 
 def aggregate_status(dimensions):
@@ -138,11 +174,12 @@ def validate_capability_v12(value, qa_pairs, confirmed_experiences=(), *, transc
             index = indices[evidence.qa_id]
             if normalize_source(evidence.question) != normalize_source(pair['question']):
                 raise SourceValidationError('question_mismatch', path + '.question', index)
-            answer = normalize_source(pair['answer'])
-            if normalize_source(evidence.quote) not in answer:
+            if not evidence_matches(pair, normalize_source(evidence.quote)):
                 raise SourceValidationError('quote_mismatch', path + '.quote', index)
-            if transcript is not None and answer not in normalize_source(transcript):
-                raise SourceValidationError('answer_not_in_transcript', f'qa_pairs[{index}].answer', index)
+            if transcript is not None:
+                fragments = candidate_source_fragments(pair, transcript)
+                if not evidence_matches({'source_fragments': fragments}, normalize_source(evidence.quote)):
+                    raise SourceValidationError('answer_not_in_transcript', f'qa_pairs[{index}].answer', index)
             verified = (trusted_speaker_sources or {}).get(evidence.qa_id) == 'candidate'
             if evidence.speaker_verification == 'verified' and not verified:
                 raise ValueError('speaker verification requires trusted upstream mapping')

@@ -24,9 +24,22 @@ export interface InterviewFolder {
   updatedAt: string
 }
 
+export interface InterviewJourney {
+  id: string
+  name: string
+  role: string
+  roleKey: string
+  company: string
+  defaultJd: string
+  revision: number
+  createdAt: string
+  updatedAt: string
+}
+
 export interface Interview {
   reconstructions?: Record<string, unknown>
   folderId?: string
+  journeyId?: string
   id: string
   filename?: string
   role: string

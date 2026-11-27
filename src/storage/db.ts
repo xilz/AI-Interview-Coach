@@ -1,12 +1,14 @@
 import { deleteDB, openDB, type IDBPDatabase } from 'idb'
-import type { CoachMessage, Interview, InterviewFolder } from './types'
+import type { CoachMessage, Interview, InterviewFolder, InterviewJourney } from './types'
+import { roleKey } from '../folderWorkspaceModel.ts'
 
 const DB_NAME = 'ai-interview-coach'
-const DB_VERSION = 2
+const DB_VERSION = 3
 const INTERVIEWS = 'interviews'
 const MESSAGES = 'coachMessages'
 const FOLDERS = 'folders'
-type Schema = { interviews: Interview; coachMessages: CoachMessage; folders: InterviewFolder }
+const JOURNEYS = 'journeys'
+type Schema = { interviews: Interview; coachMessages: CoachMessage; folders: InterviewFolder; journeys: InterviewJourney }
 let dbPromise: Promise<IDBPDatabase<Schema>> | undefined
 
 export type StorageNotice = 'upgrade_blocked' | 'version_changed' | 'connection_terminated'
@@ -38,8 +40,10 @@ function database() {
           store.createIndex('interviewId', 'interviewId')
         }
         if (!db.objectStoreNames.contains(FOLDERS)) db.createObjectStore(FOLDERS, { keyPath: 'id' })
+        if (!db.objectStoreNames.contains(JOURNEYS)) db.createObjectStore(JOURNEYS, { keyPath: 'id' })
         const interviews = tx.objectStore(INTERVIEWS)
         if (!interviews.indexNames.contains('folderId')) interviews.createIndex('folderId', 'folderId')
+        if (!interviews.indexNames.contains('journeyId')) interviews.createIndex('journeyId', 'journeyId')
       },
       blocked() {
         abandoned = true
@@ -54,31 +58,111 @@ function database() {
   return dbPromise
 }
 
-export async function createInterview(interview: Interview) {
-  const db = await database(); const tx = db.transaction([INTERVIEWS, FOLDERS], 'readwrite')
-  if (interview.folderId && !await tx.objectStore(FOLDERS).get(interview.folderId)) {
-    await tx.done; throw missing('folder')
+type WriteCompletion = { done: Promise<void>; abort(): void }
+
+async function atomic<T>(tx: WriteCompletion, write: () => Promise<T>): Promise<T> {
+  // Observe completion immediately. A failed request can also reject tx.done.
+  const completion = tx.done
+  void completion.catch(() => {})
+  try {
+    const result = await write()
+    await completion
+    return result
+  } catch (error) {
+    try { tx.abort() } catch { /* The transaction may already have aborted. */ }
+    await completion.catch(() => {})
+    throw error
   }
-  await tx.objectStore(INTERVIEWS).add(interview); await tx.done; return interview
 }
+
+function touchJourney(journey: InterviewJourney): InterviewJourney {
+  return { ...journey, revision: journey.revision + 1, updatedAt: new Date().toISOString() }
+}
+
+function assertCompatible(interview: Interview, journey: InterviewJourney) {
+  if (roleKey(interview.role) !== journey.roleKey) {
+    throw new StorageError('journey_role_mismatch', '只能关联相同岗位的面试与招聘流程。')
+  }
+}
+
+export async function createInterview(interview: Interview) {
+  const db = await database()
+  const tx = db.transaction([INTERVIEWS, FOLDERS, JOURNEYS], 'readwrite')
+  return atomic(tx, async () => {
+    if (interview.folderId && !await tx.objectStore(FOLDERS).get(interview.folderId)) throw missing('folder')
+    if (interview.journeyId !== undefined) {
+      const journeys = tx.objectStore(JOURNEYS)
+      const journey = await journeys.get(interview.journeyId)
+      if (!journey) throw missing('journey')
+      assertCompatible(interview, journey)
+      await journeys.put(touchJourney(journey))
+    }
+    await tx.objectStore(INTERVIEWS).add(interview)
+    return interview
+  })
+}
+
 export async function getInterview(id: string) { return (await database()).get(INTERVIEWS, id) }
+
 export async function updateInterview(interview: Interview) {
   const db = await database()
   const tx = db.transaction(INTERVIEWS, 'readwrite')
-  const current = await tx.store.get(interview.id)
-  // Folder membership is owned by assignInterviewToFolder, including concurrent moves.
-  const updated = { ...interview }
-  if (current) {
-    if (current.folderId) updated.folderId = current.folderId
+  return atomic(tx, async () => {
+    const current = await tx.store.get(interview.id)
+    if (!current) throw missing('interview')
+    const updated = { ...current, ...interview }
+    // Preserve membership and independent Refinement writes during analysis.
+    if (current.folderId !== undefined) updated.folderId = current.folderId
     else delete updated.folderId
-  }
-  await tx.store.put(updated); await tx.done; return updated
+    if (current.journeyId !== undefined) {
+      updated.journeyId = current.journeyId
+      updated.role = current.role
+    } else delete updated.journeyId
+    if (current.reconstructions !== undefined) updated.reconstructions = current.reconstructions
+    else delete updated.reconstructions
+    await tx.store.put(updated)
+    return updated
+  })
 }
+
 export async function listInterviews() { return (await database()).getAll(INTERVIEWS).then((items) => items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) }
-export async function saveCoachMessages(messages: CoachMessage[]) { const db = await database(); const tx = db.transaction(MESSAGES, 'readwrite'); for (const message of messages) await tx.store.put(message); await tx.done }
+
+export async function saveCoachMessages(messages: CoachMessage[]) {
+  const db = await database()
+  const tx = db.transaction([INTERVIEWS, MESSAGES], 'readwrite')
+  await atomic(tx, async () => {
+    for (const id of new Set(messages.map(message => message.interviewId))) {
+      if (!await tx.objectStore(INTERVIEWS).get(id)) throw missing('interview')
+    }
+    for (const message of messages) await tx.objectStore(MESSAGES).put(message)
+  })
+}
 export async function getCoachMessages(interviewId: string) { return (await database()).getAllFromIndex(MESSAGES, 'interviewId', interviewId).then((messages) => messages.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))) }
 export async function deleteCoachMessages(interviewId: string) { const db = await database(); const tx = db.transaction(MESSAGES, 'readwrite'); const keys = await tx.store.index('interviewId').getAllKeys(interviewId); await Promise.all(keys.map((key) => tx.store.delete(key))); await tx.done }
-export async function deleteInterview(id: string) { const db = await database(); const tx = db.transaction([INTERVIEWS, MESSAGES], 'readwrite'); const keys = await tx.objectStore(MESSAGES).index('interviewId').getAllKeys(id); await Promise.all(keys.map((key) => tx.objectStore(MESSAGES).delete(key))); await tx.objectStore(INTERVIEWS).delete(id); await tx.done }
+async function deleteInterviewData(
+  interviews: { delete(id: string): Promise<void> },
+  messages: { index(name: 'interviewId'): { getAllKeys(id: string): Promise<IDBValidKey[]> }; delete(id: IDBValidKey): Promise<void> },
+  id: string,
+) {
+  const keys = await messages.index('interviewId').getAllKeys(id)
+  await Promise.all(keys.map(key => messages.delete(key)))
+  await interviews.delete(id)
+}
+
+export async function deleteInterview(id: string) {
+  const db = await database()
+  const tx = db.transaction([INTERVIEWS, MESSAGES, JOURNEYS], 'readwrite')
+  await atomic(tx, async () => {
+    const interviews = tx.objectStore(INTERVIEWS)
+    const interview = await interviews.get(id)
+    if (interview?.journeyId) {
+      const journeys = tx.objectStore(JOURNEYS)
+      const journey = await journeys.get(interview.journeyId)
+      if (journey) await journeys.put(touchJourney(journey))
+    }
+    await deleteInterviewData(interviews, tx.objectStore(MESSAGES), id)
+  })
+}
 export async function closeInterviewDatabaseForTests() { await dbPromise?.then((db) => db.close()); dbPromise = undefined; await deleteDB(DB_NAME) }
 
 function folderName(name: string) {
@@ -143,4 +227,116 @@ export async function saveReconstruction(id: string, result: import('./types').R
   record.reconstructions = { ...record.reconstructions, [result.questionId]: result }
   await tx.store.put(record)
   await tx.done
+}
+
+type JourneyDetails = Pick<InterviewJourney, 'name' | 'company' | 'defaultJd'>
+
+function journeyDetails(details: JourneyDetails): JourneyDetails {
+  const name = details.name.trim()
+  if (!name) throw new StorageError('invalid_name', '请填写招聘流程名称。')
+  return { name, company: details.company.trim(), defaultJd: details.defaultJd }
+}
+
+export async function createJourney(details: JourneyDetails & { role: string }, interviewId?: string) {
+  const role = details.role.trim()
+  if (!role) throw new StorageError('invalid_role', '请填写所属岗位。')
+  const now = new Date().toISOString()
+  const journey: InterviewJourney = {
+    ...journeyDetails(details), id: crypto.randomUUID(), role, roleKey: roleKey(role),
+    revision: 1, createdAt: now, updatedAt: now,
+  }
+  const db = await database()
+  const tx = db.transaction([INTERVIEWS, JOURNEYS], 'readwrite')
+  return atomic(tx, async () => {
+    const journeys = tx.objectStore(JOURNEYS)
+    if (interviewId !== undefined) {
+      const interviews = tx.objectStore(INTERVIEWS)
+      const interview = await interviews.get(interviewId)
+      if (!interview) throw missing('interview')
+      assertCompatible(interview, journey)
+      if (interview.journeyId) {
+        const previous = await journeys.get(interview.journeyId)
+        if (previous) await journeys.put(touchJourney(previous))
+      }
+      await interviews.put({ ...interview, journeyId: journey.id })
+    }
+    await journeys.add(journey)
+    return journey
+  })
+}
+
+export async function updateJourney(id: string, details: JourneyDetails) {
+  const changes = journeyDetails(details)
+  const db = await database()
+  const tx = db.transaction(JOURNEYS, 'readwrite')
+  return atomic(tx, async () => {
+    const journey = await tx.store.get(id)
+    if (!journey) throw missing('journey')
+    const updated = touchJourney({ ...journey, ...changes })
+    await tx.store.put(updated)
+    return updated
+  })
+}
+
+export async function readJourneyWorkspace() {
+  const db = await database()
+  const tx = db.transaction([INTERVIEWS, JOURNEYS], 'readonly')
+  const [interviews, journeys] = await Promise.all([
+    tx.objectStore(INTERVIEWS).getAll(), tx.objectStore(JOURNEYS).getAll(), tx.done,
+  ])
+  return {
+    interviews: interviews.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    journeys: journeys.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)),
+  }
+}
+
+export async function assignInterviewToJourney(interviewId: string, journeyId?: string) {
+  const db = await database()
+  const tx = db.transaction([INTERVIEWS, JOURNEYS], 'readwrite')
+  return atomic(tx, async () => {
+    const interviews = tx.objectStore(INTERVIEWS)
+    const journeys = tx.objectStore(JOURNEYS)
+    const interview = await interviews.get(interviewId)
+    if (!interview) throw missing('interview')
+    if (interview.journeyId === journeyId) return interview
+    if (journeyId !== undefined) {
+      const next = await journeys.get(journeyId)
+      if (!next) throw missing('journey')
+      assertCompatible(interview, next)
+      await journeys.put(touchJourney(next))
+    }
+    if (interview.journeyId) {
+      const previous = await journeys.get(interview.journeyId)
+      if (previous) await journeys.put(touchJourney(previous))
+    }
+    if (journeyId === undefined) delete interview.journeyId
+    else interview.journeyId = journeyId
+    await interviews.put(interview)
+    return interview
+  })
+}
+
+export async function deleteJourney(id: string, deleteInterviews = false, expectedRevision?: number) {
+  const db = await database()
+  const tx = db.transaction([INTERVIEWS, MESSAGES, JOURNEYS], 'readwrite')
+  return atomic(tx, async () => {
+    const journeys = tx.objectStore(JOURNEYS)
+    const journey = await journeys.get(id)
+    if (!journey) throw missing('journey')
+    if (expectedRevision !== undefined && expectedRevision !== journey.revision) {
+      throw new StorageError('journey_changed', '招聘流程已变化，请刷新后确认删除。')
+    }
+    const interviews = tx.objectStore(INTERVIEWS)
+    const messages = tx.objectStore(MESSAGES)
+    const members = await interviews.index('journeyId').getAll(id)
+    for (const interview of members) {
+      if (deleteInterviews) await deleteInterviewData(interviews, messages, interview.id)
+      else {
+        delete interview.journeyId
+        await interviews.put(interview)
+      }
+    }
+    await journeys.delete(id)
+    return deleteInterviews ? members.map(interview => interview.id) : []
+  })
 }

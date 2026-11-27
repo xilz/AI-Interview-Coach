@@ -1,3 +1,5 @@
+import { Icon } from './Icon'
+import { beginAnalysisActivity } from './analysisActivity'
 import { AnswerReconstruction } from './AnswerReconstruction'
 import { normalizeUploadRole, uploadRoleError } from './uploadValidation'
 import { FolderWorkspace, FolderNavigation, InterviewHistory, StorageBanner } from './folderWorkspace'
@@ -5,46 +7,31 @@ import { useState, type KeyboardEvent, type ReactNode, useEffect, useRef } from 
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { combineIssueAndEvidence, getNextTimeContent, getSummaryPoints, removeRepeatedFeedback } from './reviewFormatting'
+import { combineIssueAndEvidence, getNextTimeContent, getOverallAssessment, getSummaryPoints, hasAssessableAnswer, isAssessmentLevel, removeRepeatedFeedback } from './reviewFormatting'
 import { scrollContainerToBottom } from './coachScroll'
 import { getInterview, getCoachMessages, saveCoachMessages, updateInterview } from './storage/db'
 import { migrateLegacyInterview } from './storage/migrate'
-import { loadInterviewHistory, loadInterviewReview, shouldSkipAnalysis } from './storage/recovery'
+import { loadInterviewReview, shouldSkipAnalysis } from './storage/recovery'
 import { fetchWithTimeout } from './request'
 import { analysisRequestKey, normalizeAnalysisContext } from './analysisRequestKey'
 import { persistTranscribedInterview } from './storage/upload'
 import { InterviewPersistenceError, persistAnalysis } from './storage/analysis'
-import type { CoachMessage as StoredCoachMessage, Interview } from './storage/types'
+import { JourneyForm, JourneyOverview } from './InterviewJourney'
+import { interviewRounds, journeyLink, journeyUploadDefaults } from './journeyModel'
+import { useWorkspace } from './workspaceContext'
+import type { CoachMessage as StoredCoachMessage, Interview, InterviewAnalysis, InterviewJourney } from './storage/types'
 import './App.css'
-
-function Icon({ name, size = 18 }: { name: string; size?: number }) {
-  const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true as const }
-  if (name === 'menu') return <svg {...common}><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-  if (name === 'plus') return <svg {...common}><path d="M12 5v14M5 12h14" /></svg>
-  if (name === 'folder') return <svg {...common}><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H10l2 2h7.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" /></svg>
-  if (name === 'chevron') return <svg {...common}><path d="m9 18 6-6-6-6" /></svg>
-  if (name === 'upload') return <svg {...common}><path d="M12 16V4m-4 4 4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>
-  if (name === 'spark') return <svg {...common}><path d="m12 3 1.4 5.6L19 10l-5.6 1.4L12 17l-1.4-5.6L5 10l5.6-1.4L12 3ZM19 16l.6 2.4L22 19l-2.4.6L19 22l-.6-2.4L16 19l2.4-.6L19 16Z" /></svg>
-  return <svg {...common}><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
-}
 
 function Shell({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [interviews, setInterviews] = useState<Interview[]>([])
-  const [historyError, setHistoryError] = useState('')
+  const { interviews, error: historyError } = useWorkspace()
   const navigate = useNavigate()
-  const location = useLocation()
-  useEffect(() => {
-    let active = true
-    loadInterviewHistory().then((records) => { if (active) { setInterviews(records); setHistoryError('') } }).catch(() => { if (active) setHistoryError('Interview history is unavailable. Please try again later.') })
-    return () => { active = false }
-  }, [location.pathname])
   return <div className="app-shell">
     {sidebarOpen && <><button className="sidebar-scrim" aria-label="Close menu" onClick={() => setSidebarOpen(false)} /><aside className="sidebar">
       <button className="new-interview" onClick={() => navigate('/upload')}><Icon name="plus" /> <span>Start New</span><span className="shortcut">⌘ K</span></button>
       <div className="side-label">岗位方向</div>
       <FolderNavigation />
-      <div className="history-heading"><span className="side-label">RECENT</span><Link to="/history">查看全部</Link></div>
+      <div className="history-heading"><span className="side-label">RECENT</span><Link className="side-label" to="/history">SEE ALL</Link></div>
       <div className="history-list">{historyError ? <p>{historyError}</p> : interviews.map((item) => <button className="history-item" key={item.id} onClick={() => navigate(`/interview/${encodeURIComponent(item.id)}`)}>
         <span className="history-role">{item.role}</span><span className="history-meta">{item.round} · {item.company}</span><span className="history-date">{new Date(item.updatedAt).toLocaleDateString()}</span>
       </button>)}</div>
@@ -59,68 +46,102 @@ function Home() {
   return <div className="home-view"><div className="home-center"><div className="home-icon"><Icon name="upload" size={23}/></div><h1>Your interview workspace</h1><p>Upload a recording to get thoughtful, actionable coaching.</p><button className="primary-button" onClick={() => navigate('/upload')}><Icon name="plus" size={17}/> Upload Interview</button><span className="home-hint">Audio or video recording · MP3, WAV, MP4</span></div><div className="home-footer"><span><span className="status-dot"/> Your recordings stay yours</span><span>Private workspace</span></div></div>
 }
 
-function Upload() {
-  const navigate = useNavigate()
+export function UploadRoute() {
+  const { search } = useLocation()
+  const { journeys, loading, error } = useWorkspace()
+  const params = new URLSearchParams(search)
+  const journeyId = params.get('journey')
+  const initialRole = params.get('role') ?? ''
+  const journey = journeys.find(item => item.id === journeyId)
+  if (journeyId !== null && !journey) {
+    return <div className="form-page">
+      <p role="status">{error || (loading ? '正在读取招聘流程…' : '找不到此招聘流程，请重新选择。')}</p>
+      <Link to="/upload">返回上传</Link>
+    </div>
+  }
+  return <Upload key={search} initialJourney={journey} initialRole={initialRole} />
+}
 
+function Upload({ initialJourney, initialRole }: { initialJourney?: InterviewJourney; initialRole: string }) {
+  const navigate = useNavigate()
+  const { interviews, journeys, refresh } = useWorkspace()
+  const [selection, setSelection] = useState(initialJourney)
+  const [creatingJourney, setCreatingJourney] = useState(false)
   const [file, setFile] = useState<File | null>(null)
-  const [role, setRole] = useState('')
-  const [round, setRound] = useState('')
-  const [company, setCompany] = useState('')
-  const [jd, setJd] = useState('')
+  const [role, setRole] = useState(initialJourney?.role ?? initialRole)
+  const [round, setRound] = useState(() => initialJourney ? journeyUploadDefaults(initialJourney, interviews).round : '')
+  const [company, setCompany] = useState(initialJourney?.company ?? '')
+  const [jd, setJd] = useState(initialJourney?.defaultJd ?? '')
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
+  const uploadLock = useRef(false)
+  const buffered = useRef<{ file: File; id: string; filename?: string; transcript: string } | null>(null)
+
+  function chooseJourney(journey?: InterviewJourney) {
+    setSelection(journey)
+    if (journey) {
+      const defaults = journeyUploadDefaults(journey, interviews)
+      setRole(defaults.role)
+      setRound(defaults.round)
+      setCompany(defaults.company)
+      setJd(defaults.jd)
+    }
+    setError('')
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
     const roleError = uploadRoleError(role)
     if (roleError) { setError(roleError); return }
-    if (!file || !round || uploading) {
-      return
-    }
+    if (!file || !round || uploadLock.current || creatingJourney) return
 
+    uploadLock.current = true
     setUploading(true)
     setError('')
 
-    const interviewId = crypto.randomUUID()
+    let stage = 'Upload'
     try {
-      const formData = new FormData()
-      formData.append('file', file)
-
-      const response = await fetchWithTimeout('http://127.0.0.1:8000/api/interviews/upload', {
-        method: 'POST',
-        body: formData,
-      }, 15 * 60 * 1000, 'Upload and transcription')
-
-      const data = await response.json()
-      if (!response.ok) {
-        throw new Error(typeof data?.error === 'string' ? data.error : 'Upload failed')
-      }
-      if (typeof data?.transcript !== 'string' || !data.transcript.trim()) {
-        throw new Error('No usable speech was transcribed. Check that the recording contains clear speech, then upload it again.')
-      }
-
-      // 暂时把分析结果保存下来，后面的 Processing 页面会继续使用
-      const legacyData = {
-          id: interviewId, filename: data.filename, transcript: data.transcript,
-          role: normalizeUploadRole(role), round, company, jd,
+      let draft = buffered.current
+      if (draft?.file !== file) {
+        buffered.current = null
+        const formData = new FormData()
+        formData.append('file', file)
+        const response = await fetchWithTimeout('http://127.0.0.1:8000/api/interviews/upload', {
+          method: 'POST',
+          body: formData,
+        }, 15 * 60 * 1000, 'Upload and transcription')
+        const data = await response.json().catch(() => null)
+        if (!response.ok) {
+          if (data?.stage === 'audio_processing') stage = 'Audio Processing'
+          if (data?.stage === 'transcription') stage = 'Transcription'
+          throw new Error(typeof data?.error === 'string' ? data.error : `HTTP ${response.status}`)
         }
-      sessionStorage.setItem(
-        'interviewData',
-        JSON.stringify(legacyData)
-      )
-      const now = new Date().toISOString()
-      await persistTranscribedInterview({ ...legacyData, status: 'transcribed', createdAt: now, updatedAt: now })
-
-      navigate('/processing')
-    } catch (err) {
-      console.error('Upload error:', err)
-      if (err instanceof Error) {
-        setError(`Upload failed: ${err.message}`)
-      } else {
-        setError('Upload failed. Please check the browser console.')
+        stage = 'Transcription'
+        if (typeof data?.transcript !== 'string' || !data.transcript.trim()) {
+          throw new Error('No usable speech was transcribed. Check that the recording contains clear speech, then upload it again.')
+        }
+        draft = {
+          file, id: crypto.randomUUID(), transcript: data.transcript,
+          filename: typeof data.filename === 'string' ? data.filename : file.name,
+        }
+        buffered.current = draft
       }
+
+      stage = 'Transcript Persistence'
+      const now = new Date().toISOString()
+      await persistTranscribedInterview({
+        id: draft.id, filename: draft.filename, transcript: draft.transcript,
+        role: normalizeUploadRole(role), round, company, jd, journeyId: selection?.id,
+        status: 'transcribed', createdAt: now, updatedAt: now,
+      })
+      buffered.current = null
+      navigate(`/processing?interview=${encodeURIComponent(draft.id)}`)
+    } catch (err) {
+      console.error(`${stage} failed`, err instanceof Error ? err.name : 'UnknownError')
+      setError(`${stage} failed: ${err instanceof Error ? err.message : 'Please try again.'}`)
     } finally {
+      uploadLock.current = false
       setUploading(false)
     }
   }
@@ -139,7 +160,28 @@ function Upload() {
         <p>Add a recording and a little context to get started.</p>
       </div>
 
+      <div className="journey-upload-options">
+        <div className="journey-actions">
+          <label htmlFor="upload-journey">招聘流程</label>
+          <select id="upload-journey" value={selection?.id ?? ''} disabled={uploading || creatingJourney}
+            onChange={event => chooseJourney(journeys.find(journey => journey.id === event.target.value))}>
+            <option value="">独立面试</option>
+            {selection && !journeys.some(journey => journey.id === selection.id) && <option value={selection.id}>{selection.name}</option>}
+            {journeys.map(journey => <option key={journey.id} value={journey.id}>{journey.role} · {journey.name}{journey.company && ` · ${journey.company}`}</option>)}
+          </select>
+          <button type="button" className="secondary-button" disabled={uploading || creatingJourney} aria-label="新建招聘流程" onClick={() => setCreatingJourney(true)}>新建</button>
+        </div>
+        {creatingJourney && <>
+          <JourneyForm initial={{ role, company, defaultJd: jd }} onSaved={async journey => {
+            chooseJourney(journey)
+            await refresh()
+            setCreatingJourney(false)
+          }} onCancel={() => setCreatingJourney(false)} />
+        </>}
+      </div>
+
       <form className="upload-form" onSubmit={handleSubmit}>
+        <fieldset className="upload-fields" disabled={uploading || creatingJourney}>
         <div className="field-block">
           <label>
             Interview recording <span className="required">Required</span>
@@ -195,6 +237,7 @@ function Upload() {
               onBlur={() => { if (uploadRoleError(role)) setError(uploadRoleError(role)) }}
               onChange={(e) => setRole(e.target.value)}
               required
+              disabled={!!selection}
             >
               <option value="" disabled>
                 Select a position
@@ -203,6 +246,7 @@ function Upload() {
               <option>Software Engineer</option>
               <option>Data Analyst</option>
               <option>Other</option>
+              {role && !['AI Product Manager', 'Software Engineer', 'Data Analyst', 'Other'].includes(role) && <option>{role}</option>}
             </select>
           </div>
 
@@ -221,14 +265,7 @@ function Upload() {
                 Select a round
               </option>
 
-              {[
-                'Round 1',
-                'Round 2',
-                'Final Round',
-                'HR Interview',
-                'Technical Interview',
-                'Case Interview',
-              ].map((x) => (
+              {interviewRounds.map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </select>
@@ -277,7 +314,7 @@ function Upload() {
           <button
             type="button"
             className="secondary-button"
-            onClick={() => navigate('/')}
+            onClick={() => navigate(selection ? journeyLink(selection.id) : '/')}
             disabled={uploading}
           >
             Cancel
@@ -286,12 +323,13 @@ function Upload() {
           <button
             className="primary-button"
             type="submit"
-            disabled={!file || !!uploadRoleError(role) || !round || uploading}
+            disabled={!file || !!uploadRoleError(role) || !round || uploading || creatingJourney}
           >
             {uploading ? 'Uploading...' : 'Start analysis'}
             {!uploading && <Icon name="chevron" size={16} />}
           </button>
         </div>
+        </fieldset>
       </form>
     </div>
   )
@@ -299,7 +337,7 @@ function Upload() {
 
 type AnalysisRequest = {
   controller: AbortController
-  promise: Promise<any>
+  promise: Promise<InterviewAnalysis>
   subscribers: number
   cancelTimer?: ReturnType<typeof setTimeout>
 }
@@ -358,60 +396,66 @@ function subscribeToAnalysis(interview: Pick<Interview, 'transcript' | 'jd' | 'r
   }
 }
 
-function Processing() {
+async function loadLegacyProcessingInterview() {
+  const migrated = await migrateLegacyInterview()
+  if (migrated) return migrated
+  const data = sessionStorage.getItem('interviewData')
+  const id: unknown = data ? JSON.parse(data)?.id : undefined
+  return loadInterviewReview(typeof id === 'string' ? id : undefined)
+}
+
+function ProcessingRoute() {
+  const { search } = useLocation()
+  return <Processing key={search} search={search} />
+}
+
+function Processing({ search }: { search: string }) {
   const navigate = useNavigate()
+  const params = new URLSearchParams(search)
+  const reanalyzeId = params.get('reanalyze')
+  const persistedId = reanalyzeId ?? params.get('interview')
 
   const [error, setError] = useState('')
   const [progressState, setProgressState] = useState<'analyzing' | 'preparing' | 'failed'>('analyzing')
   const [retryAttempt, setRetryAttempt] = useState(0)
   const [persistencePending, setPersistencePending] = useState(false)
-  const completedAnalysis = useRef<any>(null)
+  const completedAnalysis = useRef<InterviewAnalysis | null>(null)
 
   useEffect(() => {
     let cancelled = false
     let releaseAnalysis: (() => void) | undefined
+    let activeInterviewId: string | undefined
     const runAnalysis = async () => {
       try {
         setError('')
         setProgressState('analyzing')
-        const storedData = sessionStorage.getItem('interviewData')
+        const record = persistedId ? await loadInterviewReview(persistedId) : await loadLegacyProcessingInterview()
+        if (cancelled) return
+        activeInterviewId = record.id
+        if (!record.transcript.trim()) throw new Error('Transcript not found')
 
-        if (!storedData) {
-          throw new Error('Interview data not found')
-        }
-
-        const interviewData = JSON.parse(storedData)
-
-        if (!interviewData.transcript) {
-          throw new Error('Transcript not found')
-        }
-
-        await migrateLegacyInterview()
-        const restored = interviewData.id ? await getInterview(interviewData.id) : undefined
-        if (shouldSkipAnalysis(restored)) {
-          sessionStorage.setItem('interviewAnalysis', JSON.stringify({ ...interviewData, ...restored }))
-          navigate(`/interview/${restored.id}`)
+        if (!reanalyzeId && shouldSkipAnalysis(record)) {
+          navigate(`/interview/${encodeURIComponent(record.id)}`, { replace: true })
           return
         }
 
         let analysisData = completedAnalysis.current
 
-        // The upload endpoint has already completed audio conversion and ASR.
-        // Only the analysis request remains in this view.
-        let record: Interview | undefined
-        try {
-          await migrateLegacyInterview()
-          record = await getInterview(interviewData.id)
-          if (record) await updateInterview({ ...record, status: 'analyzing', error: undefined, updatedAt: new Date().toISOString() })
-        } catch (storageError) { console.error('Interview persistence unavailable:', storageError) }
+        // The transcript already exists in IndexedDB. Only analysis can be retried here.
+        if (!reanalyzeId && !analysisData) {
+          await updateInterview({ ...record, status: 'analyzing', error: undefined, updatedAt: new Date().toISOString() })
+        }
+        if (cancelled) return
         if (!analysisData) {
-          const analysisRequest = subscribeToAnalysis({ transcript: interviewData.transcript, jd: record?.jd ?? interviewData.jd, role: record?.role ?? interviewData.role, round: record?.round ?? interviewData.round })
-          releaseAnalysis = analysisRequest.release
+          const analysisRequest = subscribeToAnalysis(record)
+          const endActivity = beginAnalysisActivity(record.id)
+          const release = () => { endActivity(); analysisRequest.release() }
+          releaseAnalysis = release
           try {
             analysisData = await analysisRequest.promise
             completedAnalysis.current = analysisData
           } finally {
-            analysisRequest.release()
+            release()
             releaseAnalysis = undefined
           }
         }
@@ -419,42 +463,28 @@ function Processing() {
 
         setProgressState('preparing')
 
-        // Save the real analysis result
-        sessionStorage.setItem(
-          'interviewAnalysis',
-          JSON.stringify({
-            ...interviewData,
-            analysis: analysisData,
-          })
-        )
-        if (record) {
-          try {
-            await persistAnalysis(record, analysisData)
-            setPersistencePending(false)
-          } catch (storageError) {
-            setPersistencePending(true)
-            if (storageError instanceof InterviewPersistenceError) throw storageError
-            throw new InterviewPersistenceError(storageError)
-          }
+        try {
+          await persistAnalysis(record, analysisData)
+          setPersistencePending(false)
+        } catch (storageError) {
+          setPersistencePending(true)
+          if (storageError instanceof InterviewPersistenceError) throw storageError
+          throw new InterviewPersistenceError(storageError)
         }
 
         requestAnimationFrame(() => {
-          if (!cancelled) navigate(`/interview/${encodeURIComponent(interviewData.id)}`)
+          if (!cancelled) navigate(`/interview/${encodeURIComponent(record.id)}`, { replace: true })
         })
       } catch (err) {
         if (cancelled) return
         try {
-          const legacy = sessionStorage.getItem('interviewData')
-          if (legacy) {
-            const data = JSON.parse(legacy) as Interview
-            if (data.id) {
-              const record = await getInterview(data.id)
-              if (record && !completedAnalysis.current) await updateInterview({ ...record, status: 'analysis_failed', error: err instanceof Error ? err.message : 'Analysis failed', updatedAt: new Date().toISOString() })
-            }
-          }
+          const record = activeInterviewId && !reanalyzeId && !completedAnalysis.current ? await getInterview(activeInterviewId) : undefined
+          if (record) await updateInterview({ ...record, status: 'analysis_failed', error: err instanceof Error ? err.message : 'Analysis failed', updatedAt: new Date().toISOString() })
         } catch (storageError) { console.error('Interview persistence unavailable:', storageError) }
         setProgressState('failed')
-        console.error(completedAnalysis.current ? 'Interview storage error:' : 'Analysis error:', err)
+        const stage = completedAnalysis.current ? 'Review Persistence'
+          : err instanceof Error && err.message.startsWith('speaker_qa_extraction') ? 'Q&A Extraction' : 'Analysis'
+        console.error(`${stage} failed`, err instanceof Error ? err.name : 'UnknownError')
 
         if (err instanceof Error) {
           setError(err.message)
@@ -471,7 +501,7 @@ function Processing() {
       cancelled = true
       releaseAnalysis?.()
     }
-  }, [navigate, retryAttempt])
+  }, [navigate, reanalyzeId, persistedId, retryAttempt])
 
   const steps = [
     'Processing audio',
@@ -527,13 +557,6 @@ function Processing() {
   )
 }
 
-const assessmentLevels = ['Excellent', 'Good', 'Needs Improvement'] as const
-type AssessmentLevel = typeof assessmentLevels[number]
-
-function isAssessmentLevel(value: unknown): value is AssessmentLevel {
-  return typeof value === 'string' && assessmentLevels.includes(value as AssessmentLevel)
-}
-
 function Overview() {
   const { id: routeId } = useParams()
   const [coachReference, setCoachReference] = useState('')
@@ -571,18 +594,9 @@ function Overview() {
   const { role, round, company, analysis } = interviewData
 
   const qaAnalysis = Array.isArray(analysis?.qa_analysis) ? analysis.qa_analysis : []
-  const fallbackAssessment: AssessmentLevel = qaAnalysis.some(
-    (item: any) => item?.overall_assessment === 'Needs Improvement'
-  )
-    ? 'Needs Improvement'
-    : qaAnalysis.length > 0 && qaAnalysis.every((item: any) => item?.overall_assessment === 'Excellent')
-      ? 'Excellent'
-      : 'Good'
-  const overallAssessment = isAssessmentLevel(analysis?.overall_assessment)
-    ? analysis.overall_assessment
-    : fallbackAssessment
-  const fallbackSummary = qaAnalysis.length === 0
-    ? 'No interview Q&A was available to form an overall summary.'
+  const overallAssessment = getOverallAssessment(analysis?.overall_assessment, qaAnalysis)
+  const fallbackSummary = overallAssessment === 'Not Assessed'
+    ? 'No candidate answer could be reliably attributed and assessed.'
     : overallAssessment === 'Excellent'
       ? 'The overall rating is Excellent. Review the question-level feedback below for the supporting details.'
       : overallAssessment === 'Needs Improvement'
@@ -591,7 +605,9 @@ function Overview() {
   const overallSummary = typeof analysis?.overall_summary === 'string' && analysis.overall_summary.trim()
     ? analysis.overall_summary.trim()
     : fallbackSummary
-  const overallSummaryPoints = getSummaryPoints(analysis?.overall_summary_points, overallSummary)
+  const overallSummaryPoints = overallAssessment === 'Not Assessed'
+    ? getSummaryPoints(undefined, fallbackSummary)
+    : getSummaryPoints(analysis?.overall_summary_points, overallSummary)
 
   return (
     <div className={`review-layout ${coachOpen ? 'coach-is-open' : ''}`}>
@@ -637,6 +653,9 @@ function Overview() {
           </span>
         </div>
 
+        {overallAssessment === 'Not Assessed' && interviewData.transcript?.trim() && (
+          <Link to={`/processing?reanalyze=${encodeURIComponent(interviewData.id)}`}>Retry analysis from saved transcript</Link>
+        )}
         {overallSummaryPoints.length > 0 && (
           <ul className="overview-summary-points">
             {overallSummaryPoints.map((point, index) => (
@@ -670,7 +689,7 @@ function Overview() {
               index={index}
               number={`Q${index + 1}`}
               question={item.question}
-              label={item.role_status === 'uncertain' ? 'Role uncertain' : isAssessmentLevel(item.overall_assessment) ? item.overall_assessment : 'Good'}
+              label={item.role_status === 'uncertain' ? 'Role uncertain' : !hasAssessableAnswer(item) ? 'Not Assessed' : isAssessmentLevel(item.overall_assessment) ? item.overall_assessment : 'Good'}
               detail={item}
               onToggle={(expanded) =>
                 {
@@ -806,8 +825,7 @@ function QuestionCard({
 
       {expanded && (
         <div className="inline-detail">
-          {detail?.role_status && <p className="qa-role-notice">{detail.role_status === 'uncertain' ? '说话人归属不确定，未评价此回答。' : '角色由对话推断，未经人工确认。'}</p>}
-          {Array.isArray(detail?.turns) && detail.turns.length > 0 && <details className="dimensions-disclosure"><summary>原始追问与回答</summary>{detail.turns.map((turn: any, index: number) => <p className="answer-verbatim" key={index}><strong>{turn.role === 'interviewer' ? '提问' : turn.role === 'candidate' ? '回答（推断）' : '角色不确定'}：</strong>{turn.quote}</p>)}</details>}
+          {detail?.role_status === 'uncertain' && <p className="qa-role-notice">说话人归属不确定，未评价此回答。</p>}
           {(typeof detail?.answer === 'string' && detail.answer.trim()) && (
             <div className="detail-section answer-section reading-prose">
               <div className="eyebrow">YOUR ANSWER</div>
@@ -862,7 +880,7 @@ function QuestionCard({
               </div>
             </details>
           )}
-          {detail?.role_status !== 'uncertain' && <AnswerReconstruction interview={interview} index={index} question={question || ''} answer={detail?.answer || ''} feedback={JSON.stringify(detail)} />}
+          {hasAssessableAnswer(detail) && typeof detail?.answer === 'string' && detail.answer.trim() && <AnswerReconstruction interview={interview} index={index} question={question || ''} answer={detail?.answer || ''} />}
         </div>
       )}
     </div>
@@ -1004,8 +1022,8 @@ function CoachBar({ reference, interviewData, open, onOpenChange }: { reference:
         </div>)}
       </div>
       <form className="coach-composer" onSubmit={handleSubmit}>
-        <textarea aria-label="向 AI Coach 提问" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} placeholder="Ask anything about your interview..." />
-        <div className="composer-footer"><small>Enter 发送 · Shift + Enter 换行</small><button aria-label="发送消息" type="submit" disabled={!prompt.trim() || loading}>{loading ? <span className="spinner"/> : <Icon name="chevron" size={17}/>}</button></div>
+        <textarea aria-label="向 AI Coach 提问" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Ask anything about your interview..." />
+        <div className="composer-footer"><small>点击发送按钮发送 · Enter 换行</small><button aria-label="发送消息" type="submit" disabled={!prompt.trim() || loading}>{loading ? <span className="spinner"/> : <Icon name="chevron" size={17}/>}</button></div>
       </form>
     </aside></>}
   </>
@@ -1013,6 +1031,6 @@ function CoachBar({ reference, interviewData, open, onOpenChange }: { reference:
 
 function NotFound() { return <div className="not-found"><h1>Interview workspace</h1><p>This sample page is not available.</p><Link to="/">Back to workspace</Link></div> }
 
-function App() { return <FolderWorkspace><Shell><Routes><Route path="/history" element={<InterviewHistory/>}/><Route path="/" element={<Home/>}/><Route path="/upload" element={<Upload/>}/><Route path="/processing" element={<Processing/>}/><Route path="/interview/:id" element={<Overview/>}/><Route path="*" element={<NotFound/>}/></Routes></Shell></FolderWorkspace> }
+function App() { return <FolderWorkspace><Shell><Routes><Route path="/history" element={<InterviewHistory/>}/><Route path="/" element={<Home/>}/><Route path="/upload" element={<UploadRoute/>}/><Route path="/journey/:id" element={<JourneyOverview/>}/><Route path="/processing" element={<ProcessingRoute/>}/><Route path="/interview/:id" element={<Overview/>}/><Route path="*" element={<NotFound/>}/></Routes></Shell></FolderWorkspace> }
 
 export default App

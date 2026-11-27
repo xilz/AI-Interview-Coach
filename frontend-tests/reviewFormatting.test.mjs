@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { combineIssueAndEvidence, getNextTimeContent, getSummaryPoints, removeRepeatedFeedback } from '../src/reviewFormatting.ts'
+import { combineIssueAndEvidence, getNextTimeContent, getOverallAssessment, getSummaryPoints, hasAssessableAnswer, removeRepeatedFeedback } from '../src/reviewFormatting.ts'
 import { scrollContainerToBottom } from '../src/coachScroll.ts'
 
 test('NEXT TIME omits duplicate new and legacy suggestion values', () => {
@@ -71,4 +71,18 @@ test('empty summary points do not render empty bullets; feedback typography is s
   assert.match(rootCss, /--review-body-size:\s*14px/)
   const mobileRules = [...css.matchAll(/@media\s*\([^)]*\)\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g)].map((match) => match[1])
   assert.equal(mobileRules.some((rule) => /\.feedback-prose|\.feedback-evidence/.test(rule)), false)
+})
+
+test('all uncertain or empty reviews stay neutral even with a stale rating', () => {
+  assert.equal(getOverallAssessment('Good', [{ role_status: 'uncertain', answer: 'ambiguous' }]), 'Not Assessed')
+  assert.equal(getOverallAssessment(undefined, []), 'Not Assessed')
+  assert.equal(hasAssessableAnswer({ role_status: 'inferred', answer: ' ' }), false)
+})
+
+test('mixed reviews and rated legacy questions retain their assessments', () => {
+  assert.equal(getOverallAssessment(undefined, [
+    { role_status: 'uncertain', overall_assessment: 'Needs Improvement' },
+    { role_status: 'inferred', answer: 'I am unsure.', overall_assessment: 'Excellent' },
+  ]), 'Excellent')
+  assert.equal(getOverallAssessment(undefined, [{ overall_assessment: 'Good' }]), 'Good')
 })

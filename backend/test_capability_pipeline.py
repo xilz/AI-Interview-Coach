@@ -145,3 +145,66 @@ class CapabilityPipelineTests(unittest.TestCase):
         prompt = call.call_args.kwargs['prompt']
         for instruction in ('证据优先', '完整 STAR', '不机械要求', '不得无依据推断其职责', '确定确定', '待设定目标', '先测基线再设目标'):
             self.assertIn(instruction, prompt)
+
+    def test_original_candidate_fragments_survive_display_cleanup_and_grouping(self):
+        from qa_grouping import prepare_groups
+
+        turns = []
+        self.transcript = ''
+        for role, quote in [
+            ('interviewer', 'Q'),
+            ('candidate', '嗯， I aligned the team.'),
+            ('interviewer', 'Did you measure it?'),
+            ('candidate', 'I did not measure it. I am unsure.'),
+        ]:
+            turns.append({'role': role, 'quote': quote, 'start': len(self.transcript)})
+            self.transcript += quote + '\n'
+        extracted = {'qa_pairs': [{'question': 'Q', 'answer': '', 'role_status': 'inferred', 'turns': turns}]}
+        self.qa = prepare_groups(extracted, self.transcript)['qa_pairs']
+        self.assertNotIn('嗯', self.qa[0]['answer'])
+        self.assertNotIn(self.qa[0]['answer'], self.transcript)
+        source_id = prepare_qa_sources(self.qa, self.transcript)[0]['qa_id']
+        for dimension in self.payload['dimension_assessments']:
+            dimension['evidence'][0]['qa_id'] = source_id
+        evidence = self.payload['dimension_assessments'][0]['evidence']
+        evidence[0]['quote'] = turns[1]['quote']
+        evidence.append(dict(evidence[0], quote=turns[3]['quote'], evidence_type='limiting'))
+
+        result, call = self.run_model(self.payload)
+        self.assertEqual(result['capability_assessment_status'], 'completed')
+        self.assertEqual(result['transcript'], self.transcript)
+        self.assertEqual(result['qa_pairs'][0]['turns'], turns)
+        self.assertEqual([item['quote'] for item in result['dimension_assessments'][0]['evidence']],
+                         [turns[1]['quote'], turns[3]['quote']])
+        self.assertIn(turns[3]['quote'], call.call_args.kwargs['prompt'])
+
+        for bad in ['I measured it.', 'Did you measure it?', self.qa[0]['answer']]:
+            with self.subTest(quote=bad):
+                evidence[0]['quote'] = bad
+                result, _ = self.run_model(self.payload)
+                self.assertEqual(result['capability_assessment_status'], 'failed')
+
+        self.qa[0]['role_status'] = 'uncertain'
+        result, call = self.run_model(self.payload)
+        self.assertEqual(result['capability_assessment_status'], 'failed')
+        call.assert_not_called()
+
+    def test_single_turn_requires_original_offset_and_candidate_role(self):
+        question, answer = 'Q', 'I aligned the team.'
+        self.transcript = f'{question}\n{answer}'
+        turns = [
+            {'role': 'interviewer', 'quote': question, 'start': 0},
+            {'role': 'candidate', 'quote': answer, 'start': 2},
+        ]
+        self.qa = [{'question': question, 'answer': answer, 'role_status': 'inferred', 'turns': turns}]
+        source_id = prepare_qa_sources(self.qa, self.transcript)[0]['qa_id']
+        for dimension in self.payload['dimension_assessments']:
+            dimension['evidence'][0]['qa_id'] = source_id
+
+        result, call = self.run_model(self.payload)
+        self.assertEqual(result['capability_assessment_status'], 'completed')
+        call.assert_called_once()
+        turns[1]['start'] = 3
+        result, call = self.run_model(self.payload)
+        self.assertEqual(result['capability_assessment_status'], 'failed')
+        call.assert_not_called()

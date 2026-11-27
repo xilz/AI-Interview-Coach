@@ -1,11 +1,14 @@
 import asyncio
 import io
 import wave
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from fastapi.testclient import TestClient
 from starlette.datastructures import UploadFile
 
 import main
@@ -15,6 +18,32 @@ class UploadTranscriptionTests(unittest.TestCase):
     def run_upload(self, filename="recording.wav", payload=b"audio"):
         upload = UploadFile(filename=filename, file=io.BytesIO(payload))
         return asyncio.run(main.upload_interview(upload))
+
+    def test_waiting_for_asr_does_not_block_other_requests(self):
+        entered, release = Event(), Event()
+        wav_bytes = io.BytesIO()
+        with wave.open(wav_bytes, "wb") as wav_file:
+            wav_file.setparams((1, 2, 16_000, 0, "NONE", "not compressed"))
+            wav_file.writeframes(b"\x01\x00" * 16_000)
+
+        def delayed_asr(_segment):
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError("Synthetic ASR release timed out")
+            return "synthetic transcript"
+
+        with patch.object(main, "_transcribe_segment", side_effect=delayed_asr), TestClient(main.app) as client:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                upload = pool.submit(client.post, "/api/interviews/upload",
+                                     files={"file": ("synthetic.wav", wav_bytes.getvalue(), "audio/wav")})
+                try:
+                    self.assertTrue(entered.wait(3))
+                    health = pool.submit(client.get, "/")
+                    self.assertEqual(health.result(timeout=2).status_code, 200)
+                    self.assertFalse(upload.done())
+                finally:
+                    release.set()
+                self.assertEqual(upload.result(timeout=3).json()["transcript"], "synthetic transcript")
 
     def test_short_audio_returns_compatible_transcript(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -87,6 +116,7 @@ class UploadTranscriptionTests(unittest.TestCase):
             result = self.run_upload()
         self.assertEqual(result.status_code, 400)
         self.assertIn("无效音频", result.body.decode())
+        self.assertIn(b'"stage":"audio_processing"', result.body)
 
     def test_asr_failure_identifies_segment(self):
         def segments(_source, directory):
@@ -101,6 +131,8 @@ class UploadTranscriptionTests(unittest.TestCase):
             result = self.run_upload()
         self.assertEqual(result.status_code, 502)
         self.assertIn("第 2 段", result.body.decode())
+        self.assertIn(b'"stage":"transcription"', result.body)
+        self.assertNotIn(b"provider unavailable", result.body)
         self.assertNotIn(b'"transcript"', result.body)
 
     def test_upload_logs_segment_and_total_duration_without_transcript(self):

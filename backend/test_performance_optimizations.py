@@ -12,6 +12,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import main
 
 
+def grounded_extraction(question, answer):
+    transcript = f"{question}\n{answer}"
+    turns = [
+        {"role": "interviewer", "quote": question, "start": 0},
+        {"role": "candidate", "quote": answer, "start": len(question) + 1},
+    ]
+    pair = {"question": question, "answer": answer, "role_status": "inferred", "turns": turns, "subtopics": []}
+    return transcript, {"speakers": {"Speaker 0": "interviewer", "Speaker 1": "candidate"}, "qa_pairs": [pair]}
+
+
 class AnalysisPipelineTests(unittest.TestCase):
     def test_extraction_result_requires_string_question_and_answer(self):
         valid = {"speakers": {"Speaker 0": "interviewer"}, "qa_pairs": [{"question": "Q", "answer": "A"}]}
@@ -55,13 +65,14 @@ class AnalysisPipelineTests(unittest.TestCase):
         self.assertEqual(main._detect_primary_language("123 !!!"), None)
 
     def test_analysis_prompt_requires_interview_language_and_positive_first_overview(self):
-        extraction = {"speakers": {"Speaker 0": "interviewer"}, "qa_pairs": []}
-        for transcript, expected in [
-            ("我负责分析用户需求，并提出方案。", "本次面试的主要语言是 Chinese"),
-            ("I analyzed user needs and proposed a solution.", "本次面试的主要语言是 English"),
+        for question, answer, expected in [
+            ("你做了什么？", "我负责分析用户需求，并提出方案。", "本次面试的主要语言是 Chinese"),
+            ("What did you do?", "I analyzed user needs and proposed a solution.", "本次面试的主要语言是 English"),
         ]:
+            transcript, extraction = grounded_extraction(question, answer)
+            evaluated = {"qa_analysis": [{"question": question, "answer": answer}]}
             with self.subTest(expected=expected), patch.object(
-                main, "call_llm", side_effect=[json.dumps(extraction), json.dumps({"qa_analysis": []})]
+                main, "call_llm", side_effect=[json.dumps(extraction), json.dumps(evaluated)]
             ) as call:
                 main.analyze_interview(transcript)
             prompt = call.call_args_list[1].args[0]
@@ -71,17 +82,15 @@ class AnalysisPipelineTests(unittest.TestCase):
             self.assertIn("每一项都必须同时包含 question 和 answer", call.call_args_list[0].args[0])
 
     def test_role_extraction_and_qa_extraction_use_one_call(self):
-        extraction = {
-            "speakers": {"Speaker 0": "interviewer", "Speaker 1": "candidate"},
-            "qa_pairs": [{"question": "介绍一下自己", "answer": "我做过一个项目。"}],
-        }
+        transcript, extraction = grounded_extraction("介绍一下自己", "我做过一个项目。")
         evaluated = {"qa_analysis": [{"question": "介绍一下自己", "answer": "我做过一个项目。"}]}
         with patch.object(main, "call_llm", side_effect=[json.dumps(extraction), json.dumps(evaluated)]) as call:
-            result = main.analyze_interview("面试转录")
+            result = main.analyze_interview(transcript)
 
         self.assertEqual(call.call_count, 2)
         self.assertEqual(result["speakers"], extraction["speakers"])
-        self.assertEqual(result["qa_pairs"], extraction["qa_pairs"])
+        self.assertEqual(result["qa_pairs"][0]["turns"], extraction["qa_pairs"][0]["turns"])
+        self.assertEqual(result["qa_pairs"][0]["role_status"], "inferred")
         self.assertEqual(len(result["qa_analysis"]), 1)
         self.assertEqual(result["qa_analysis"][0]["question"], "介绍一下自己")
         self.assertEqual(result["overall_assessment"], "Good")
@@ -93,10 +102,90 @@ class AnalysisPipelineTests(unittest.TestCase):
         self.assertEqual(call.call_count, 2)
 
     def test_invalid_analysis_output_is_rejected(self):
-        extraction = {"speakers": {"Speaker 0": "interviewer"}, "qa_pairs": []}
-        with patch.object(main, "call_llm", side_effect=[json.dumps(extraction), json.dumps({"qa_analysis": "invalid"}), json.dumps({"qa_analysis": "invalid"})]):
+        transcript, extraction = grounded_extraction("Q", "A")
+        invalid = json.dumps({"qa_analysis": "invalid"})
+        with patch.object(main, "call_llm", side_effect=[json.dumps(extraction), invalid, invalid]) as call:
             with self.assertRaisesRegex(ValueError, "qa_analysis"):
-                main.analyze_interview("面试转录")
+                main.analyze_interview(transcript)
+        self.assertEqual([item.kwargs["stage"] for item in call.call_args_list],
+                         ["speaker_qa_extraction", "overall_question_analysis", "overall_question_analysis"])
+
+    def test_evaluation_skips_uncertain_groups_and_preserves_sources(self):
+        transcript, extraction = grounded_extraction("Known question?", "Known answer.")
+        uncertain_quote = "Ambiguous words."
+        uncertain_turn = {"role": "unknown", "quote": uncertain_quote, "start": len(transcript) + 1}
+        transcript += "\n" + uncertain_quote
+        known = extraction["qa_pairs"][0]
+        uncertain = {"question": "Ambiguous", "answer": uncertain_quote, "role_status": "inferred", "turns": [uncertain_turn]}
+        for mixed in (True, False):
+            with self.subTest(mixed=mixed):
+                extraction["qa_pairs"] = [known, uncertain] if mixed else [uncertain]
+                evaluated = {"qa_analysis": [{"question": known["question"], "answer": known["answer"]}]}
+                replies = [json.dumps(extraction), json.dumps(evaluated)] if mixed else [json.dumps(extraction)]
+                with patch.object(main, "call_llm", side_effect=replies) as call:
+                    result = asyncio.run(main.analyze_transcript({"transcript": transcript}))
+                self.assertEqual(result["transcript"], transcript)
+                self.assertEqual(result["qa_pairs"][-1]["turns"], [uncertain_turn])
+                self.assertEqual(result["qa_analysis"][-1]["role_status"], "uncertain")
+                self.assertEqual(result["qa_analysis"][-1]["answer"], "")
+                self.assertEqual(call.call_count, 2 if mixed else 1)
+                if mixed:
+                    prompt = call.call_args_list[1].args[0]
+                    self.assertIn(known["answer"], prompt)
+                    self.assertNotIn(uncertain_quote, prompt)
+                else:
+                    self.assertIn("暂不评价", result["overall_summary"])
+                    self.assertEqual(result["overall_assessment"], "Not Assessed")
+
+    def test_unlabeled_vite_followups_and_hooks_reach_evaluation(self):
+        dialogues = [
+            ("你之前使用过哪些前端构建工具？", "我之前主要使用 Vite，也了解 Webpack。"),
+            ("为什么选择 Vite？", "因为它的开发服务器启动速度比较快，开发体验也比较好。"),
+            ("你有自己配置过代码分割吗？", "没有，我之前主要使用默认配置。"),
+            ("那你了解 React Hooks 吗？", "了解，我经常使用 useState 和 useEffect。"),
+        ]
+        transcript = "\n".join(line for dialogue in dialogues for line in dialogue)
+        groups = []
+        for topic, dialogue_group in [("Vite 使用、选型和配置", dialogues[:3]), ("React Hooks", dialogues[3:])]:
+            groups.append({"question": topic, "answer": "", "role_status": "inferred", "turns": [
+                {"role": role, "quote": line}
+                for dialogue in dialogue_group
+                for role, line in zip(("interviewer", "candidate"), dialogue)
+            ]})
+        # The unlabeled speaker map says nothing about turn-level semantic inference.
+        groups[1].pop("role_status")
+        extraction = {"speakers": {"unlabeled": "unknown"}, "qa_pairs": groups}
+        evaluation = {"qa_analysis": [{"question": group["question"], "answer": ""} for group in groups]}
+        with patch.object(main, "call_llm", side_effect=[json.dumps(extraction), json.dumps(evaluation)]) as call:
+            result = asyncio.run(main.analyze_transcript({"transcript": transcript}))
+        self.assertEqual(result["transcript"], transcript)
+        self.assertEqual([item.kwargs["stage"] for item in call.call_args_list],
+                         ["speaker_qa_extraction", "overall_question_analysis"])
+        first, second = result["qa_analysis"]
+        self.assertEqual([first["role_status"], second["role_status"]], ["inferred", "inferred"])
+        self.assertEqual([len(first["turns"]), len(second["turns"])], [6, 2])
+        self.assertIn(dialogues[2][1], first["answer"])
+        self.assertIn(dialogues[3][1], second["answer"])
+        evaluator_prompt = call.call_args_list[1].args[0]
+        for _, answer in dialogues:
+            self.assertIn(answer, evaluator_prompt)
+        for group in result["qa_pairs"]:
+            for turn in group["turns"]:
+                self.assertTrue(transcript.startswith(turn["quote"], turn["start"]))
+
+    def test_endpoint_aligns_extraction_without_model_offsets(self):
+        question, answer = "Have you used it?", "No, I haven't."
+        transcript, extraction = grounded_extraction(question, answer)
+        extraction["qa_pairs"][0]["turns"][0].pop("start")
+        extraction["qa_pairs"][0]["turns"][1]["start"] = 0
+        evaluated = {"qa_analysis": [{"question": question, "answer": answer}]}
+        with patch.object(main, "call_llm", side_effect=[json.dumps(extraction), json.dumps(evaluated)]) as call:
+            result = asyncio.run(main.analyze_transcript({"transcript": transcript}))
+        self.assertEqual(result["transcript"], transcript)
+        self.assertEqual(result["qa_analysis"][0]["answer"], answer)
+        self.assertEqual(result["qa_pairs"][0]["turns"][1]["start"], transcript.index(answer))
+        self.assertEqual([item.kwargs["stage"] for item in call.call_args_list],
+                         ["speaker_qa_extraction", "overall_question_analysis"])
 
     def test_analysis_rejects_blank_transcript_without_running_model(self):
         response = asyncio.run(main.analyze_transcript({"transcript": " \n "}))
@@ -110,8 +199,9 @@ class AnalysisPipelineTests(unittest.TestCase):
         self.assertIn("invalid model JSON", response.body.decode())
 
     def test_two_analysis_calls_log_stage_and_duration(self):
-        extraction = {"speakers": {"Speaker 0": "interviewer"}, "qa_pairs": []}
-        analysis = {"qa_analysis": [], "overall_summary": "信息有限。"}
+        transcript, extraction = grounded_extraction("mock interview transcript?", "A practical answer.")
+        analysis = {"qa_analysis": [{"question": "mock interview transcript?", "answer": "A practical answer."}],
+                    "overall_summary": "信息有限。"}
 
         def response(payload):
             message = SimpleNamespace(content=json.dumps(payload, ensure_ascii=False))
@@ -119,7 +209,7 @@ class AnalysisPipelineTests(unittest.TestCase):
             return SimpleNamespace(status_code=200, output=SimpleNamespace(choices=[choice]))
 
         with patch.object(main.dashscope.Generation, "call", side_effect=[response(extraction), response(analysis)]), self.assertLogs(main.logger, level="INFO") as captured:
-            result = main.analyze_interview("mock interview transcript")
+            result = main.analyze_interview(transcript)
 
         self.assertEqual(result["overall_summary"], "信息有限。")
         logs = "\n".join(captured.output)

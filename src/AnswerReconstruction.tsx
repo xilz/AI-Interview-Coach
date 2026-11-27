@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getInterview, saveReconstruction } from './storage/db'
 import type { Interview, ReconstructionResult } from './storage/types'
 
-export function AnswerReconstruction({ interview, question, answer, feedback, index }: { interview: Interview; question: string; answer: string; feedback: string; index: number }) {
+export function AnswerReconstruction({ interview, question, answer, index }: { interview: Interview; question: string; answer: string; index: number }) {
   const questionId = JSON.stringify([index, question, answer])
   const initial = interview.reconstructions?.[questionId]
   const [result, setResult] = useState<ReconstructionResult | undefined>(validRefinement(initial, questionId) ? initial : undefined)
@@ -28,7 +28,7 @@ export function AnswerReconstruction({ interview, question, answer, feedback, in
       const stored = (await getInterview(interview.id))?.reconstructions?.[questionId]
       let generated = validRefinement(stored, questionId) ? stored : undefined
       if (!generated) {
-        const response = await fetch('http://127.0.0.1:8000/api/interviews/reconstruct', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questionId, question, answer, role: interview.role || '', jd: (interview.jd || '').slice(0, 10000), feedback: feedback.slice(0, 10000) }) })
+        const response = await fetch('http://127.0.0.1:8000/api/interviews/reconstruct', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questionId, question, answer, role: interview.role || '', jd: (interview.jd || '').slice(0, 10000) }) })
         if (!response.ok) throw new Error('回答优化失败，请稍后重试。')
         generated = await response.json()
         if (!validRefinement(generated, questionId)) throw new Error('返回格式异常，请重试。')

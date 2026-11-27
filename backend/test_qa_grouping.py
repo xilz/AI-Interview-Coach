@@ -38,3 +38,64 @@ class GroupingTests(unittest.TestCase):
     def test_cleanup_preserves_meaning(self):
         self.assertEqual(clean_display('嗯，呃，哦，没有做过，这个方案我不确定。'),'没有做过，这个方案我不确定。')
         self.assertIn('不同主题必须另组', GROUPING_INSTRUCTIONS)
+
+    def test_recovers_offsets_in_mixed_language_followups(self):
+        transcript = '😀 做过吗？\n嗯，没有做过。\nAre you sure?\n不确定。'
+        pair = self.group(transcript, [
+            ('interviewer', '做过吗？'), ('candidate', '嗯，没有做过。'),
+            ('interviewer', 'Are you sure?'), ('candidate', '不确定。'),
+        ])
+        for turn in pair['turns']:
+            turn['start'] += 1
+        pair['turns'][1]['quote'] = '  嗯，没有做过。  '
+        result = prepare_groups({'qa_pairs': [pair]}, transcript)['qa_pairs'][0]
+        self.assertEqual(result['answer'], '没有做过。\n不确定。')
+        for turn in result['turns']:
+            self.assertEqual(transcript[turn['start']:turn['start'] + len(turn['quote'])], turn['quote'])
+        self.assertEqual(pair['turns'][1]['quote'], '  嗯，没有做过。  ')
+
+    def test_repeated_quotes_are_resolved_by_global_order(self):
+        transcript = '做过吗？\n没有。\n会了吗？\n没有。'
+        pairs = [
+            self.group(transcript, [('interviewer', '做过吗？'), ('candidate', '没有。')]),
+            self.group(transcript, [('interviewer', '会了吗？'), ('candidate', '没有。')]),
+        ]
+        for pair in pairs:
+            for turn in pair['turns']:
+                turn.pop('start')
+        groups = prepare_groups({'qa_pairs': pairs}, transcript)['qa_pairs']
+        self.assertEqual([group['turns'][1]['start'] for group in groups],
+                         [transcript.find('没有。'), transcript.rfind('没有。')])
+
+    def test_ambiguous_repeated_quotes_need_an_anchor(self):
+        transcript = '问？\n对。\n对。'
+        pair = self.group(transcript, [('interviewer', '问？'), ('candidate', '对。')])
+        pair['turns'][1].pop('start')
+        with self.assertLogs('qa_grouping', level='WARNING') as captured, self.assertRaises(ValueError):
+            prepare_groups({'qa_pairs': [pair]}, transcript)
+        self.assertIn('category=ambiguous_match', captured.output[0])
+        self.assertIn('ambiguous=True', captured.output[0])
+        self.assertNotIn('对。', captured.output[0])
+        pair['turns'][1]['start'] = transcript.rfind('对。')
+        self.assertEqual(prepare_groups({'qa_pairs': [pair]}, transcript)['qa_pairs'][0]['turns'],
+                         pair['turns'])
+
+    def test_unrecoverable_punctuation_fabrication_overlap_and_global_order(self):
+        transcript = '问题？\n没有做过。'
+        for quote in ('没有做过！', '已经做过。'):
+            with self.subTest(quote=quote), self.assertLogs('qa_grouping', level='WARNING') as captured:
+                pair = self.group(transcript, [('interviewer', '问题？'), ('candidate', '没有做过。')])
+                pair['turns'][1]['quote'] = quote
+                with self.assertRaises(ValueError):
+                    prepare_groups({'qa_pairs': [pair]}, transcript)
+                self.assertIn('category=missing_text', captured.output[0])
+                self.assertNotIn(quote, captured.output[0])
+
+        overlap = self.group(transcript, [('interviewer', '问题？'), ('candidate', '题？')])
+        reversed_groups = [self.group(transcript, [('candidate', '没有做过。')]),
+                           self.group(transcript, [('interviewer', '问题？')])]
+        for pairs, category in [([overlap], 'overlap'), (reversed_groups, 'out_of_order')]:
+            with self.subTest(category=category), self.assertLogs('qa_grouping', level='WARNING') as captured:
+                with self.assertRaises(ValueError):
+                    prepare_groups({'qa_pairs': pairs}, transcript)
+                self.assertIn(f'category={category}', captured.output[0])

@@ -2,6 +2,10 @@ export type SummaryPoint = { title: string; detail: string }
 
 export type NextTimeContent = { steps: string[]; examples: string[] }
 
+function isFieldRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object'
+}
+
 function normalizedText(value: string) {
   return value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase()
 }
@@ -19,9 +23,10 @@ function uniqueTexts(values: unknown[]) {
 }
 
 export function getNextTimeContent(items: unknown, legacySuggestion: unknown): NextTimeContent {
-  const validItems = Array.isArray(items) ? items.filter((item) => item && typeof item === 'object') : []
-  const steps = uniqueTexts(validItems.map((item: any) => item.next_step))
-  const examples = uniqueTexts(validItems.map((item: any) => item.example))
+  const inputItems: unknown[] = Array.isArray(items) ? items : []
+  const validItems = inputItems.filter(isFieldRecord)
+  const steps = uniqueTexts(validItems.map((item) => item.next_step))
+  const examples = uniqueTexts(validItems.map((item) => item.example))
 
   if (typeof legacySuggestion === 'string' && legacySuggestion.trim()) {
     const legacyKey = normalizedText(legacySuggestion)
@@ -63,14 +68,14 @@ export function combineIssueAndEvidence(issue: string, evidence: string) {
 
 export function getSummaryPoints(points: unknown, legacySummary: unknown): SummaryPoint[] {
   if (Array.isArray(points)) {
-    const normalized = points.flatMap((point) => {
+    const normalized = points.flatMap((point: unknown) => {
       if (typeof point === 'string' && point.trim()) return [{ title: '', detail: point.trim() }]
-      if (!point || typeof point !== 'object') return []
-      const detail = typeof (point as any).detail === 'string'
-        ? (point as any).detail.trim()
-        : typeof (point as any).summary === 'string' ? (point as any).summary.trim() : ''
+      if (!isFieldRecord(point)) return []
+      const detail = typeof point.detail === 'string'
+        ? point.detail.trim()
+        : typeof point.summary === 'string' ? point.summary.trim() : ''
       if (!detail) return []
-      const title = typeof (point as any).title === 'string' ? (point as any).title.trim() : ''
+      const title = typeof point.title === 'string' ? point.title.trim() : ''
       return [{ title, detail }]
     })
     if (normalized.length) return normalized.slice(0, 4)
@@ -79,4 +84,26 @@ export function getSummaryPoints(points: unknown, legacySummary: unknown): Summa
   return typeof legacySummary === 'string' && legacySummary.trim()
     ? [{ title: '', detail: legacySummary.trim() }]
     : []
+}
+
+export const assessmentLevels = ['Excellent', 'Good', 'Needs Improvement'] as const
+type AssessmentLevel = typeof assessmentLevels[number]
+
+export function isAssessmentLevel(value: unknown): value is AssessmentLevel {
+  return assessmentLevels.some(level => level === value)
+}
+
+export function hasAssessableAnswer(value: unknown): boolean {
+  if (!isFieldRecord(value) || value.role_status === 'uncertain') return false
+  return (typeof value.answer === 'string' && !!value.answer.trim())
+    || (value.role_status === undefined && isAssessmentLevel(value.overall_assessment))
+}
+
+export function getOverallAssessment(reported: unknown, questions: unknown[]): AssessmentLevel | 'Not Assessed' {
+  const eligible = questions.filter(hasAssessableAnswer)
+  if (reported === 'Not Assessed' || eligible.length === 0) return 'Not Assessed'
+  if (isAssessmentLevel(reported)) return reported
+  const ratings = eligible.map(item => isFieldRecord(item) ? item.overall_assessment : undefined)
+  if (ratings.includes('Needs Improvement')) return 'Needs Improvement'
+  return ratings.every(rating => rating === 'Excellent') ? 'Excellent' : 'Good'
 }

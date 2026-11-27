@@ -1,7 +1,7 @@
-import type { Interview } from './storage/types'
+import type { Interview, InterviewJourney } from './storage/types'
 import type { StorageNotice } from './storage/db'
 export function roleKey(role: string | undefined) { return (role ?? '').trim().toLowerCase() }
-export function roleGroups(interviews: Interview[]) {
+export function roleGroups(interviews: Interview[], journeys: InterviewJourney[] = []) {
   const groups = new Map<string, { key: string; name: string; count: number }>()
   // Earliest stored record supplies a deterministic display name, independent of list sorting.
   const ordered = [...interviews].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
@@ -11,6 +11,9 @@ export function roleGroups(interviews: Interview[]) {
     const existing = groups.get(key)
     if (existing) existing.count++
     else groups.set(key, { key, name: interview.role.trim(), count: 1 })
+  }
+  for (const journey of journeys) {
+    if (!groups.has(journey.roleKey)) groups.set(journey.roleKey, { key: journey.roleKey, name: journey.role, count: 0 })
   }
   return [...groups.values()]
 }

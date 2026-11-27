@@ -1,54 +1,105 @@
 import { readRecoveredStorage } from './storageRefresh'
-import { createContext, useContext, useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
+import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { listInterviews, subscribeStorageNotices } from './storage/db'
-import type { Interview } from './storage/types'
-import { roleKey, roleGroups, filterRoleInterviews, roleHistoryLink, storageNoticeText } from './folderWorkspaceModel'
-const Context = createContext<{ interviews: Interview[]; error: string; notice: string; loading: boolean; refresh: () => Promise<void> } | null>(null)
+import { readJourneyWorkspace, subscribeStorageNotices } from './storage/db'
+import type { Interview, InterviewJourney } from './storage/types'
+import { roleGroups, filterRoleInterviews, roleHistoryLink, storageNoticeText } from './folderWorkspaceModel'
+import { WorkspaceContext, useWorkspace } from './workspaceContext'
+import { JourneyCard, NewJourneyButton, StoredInterviewCard } from './InterviewJourney'
+import { Icon } from './Icon'
+
 export function FolderWorkspace({ children }: { children: ReactNode }) {
-  const [interviews, setInterviews] = useState<Interview[]>([])
-  const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [loading, setLoading] = useState(true)
+  const [records, setRecords] = useState<{ interviews: Interview[]; journeys: InterviewJourney[] }>({ interviews: [], journeys: [] })
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [loading, setLoading] = useState(true)
   const noticeVersion = useRef(0)
   const refreshVersion = useRef(0)
-  const location = useLocation()
+  const { pathname } = useLocation()
   const refresh = useCallback(async () => {
     const request = ++refreshVersion.current
     setLoading(true)
     try {
-      const { records, clearNotice } = await readRecoveredStorage(listInterviews, () => noticeVersion.current)
+      const { records, clearNotice } = await readRecoveredStorage(readJourneyWorkspace, () => noticeVersion.current)
       if (request !== refreshVersion.current) return
-      setInterviews(records); setError('')
+      setRecords(records)
+      setError('')
       if (clearNotice) setNotice('')
+    } catch (failure) {
+      if (request === refreshVersion.current) setError(failure instanceof Error ? failure.message : '无法读取本地历史，请重试。')
+    } finally {
+      if (request === refreshVersion.current) setLoading(false)
     }
-    catch (e) { if (request === refreshVersion.current) setError(e instanceof Error ? e.message : '无法读取本地历史，请重试。') }
-    finally { if (request === refreshVersion.current) setLoading(false) }
   }, [])
-  useEffect(() => { void refresh() }, [refresh, location.pathname])
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void refresh() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [refresh, pathname])
   useEffect(() => subscribeStorageNotices(value => { noticeVersion.current++; setNotice(storageNoticeText(value)) }), [])
-  return <Context.Provider value={{ interviews, error, notice, loading, refresh }}>{children}</Context.Provider>
+  return <WorkspaceContext.Provider value={{ ...records, error, notice, loading, refresh }}>{children}</WorkspaceContext.Provider>
 }
-function useWorkspace() { const value = useContext(Context); if (!value) throw new Error('FolderWorkspace is required'); return value }
 export function StorageBanner() {
   const { error, notice, refresh } = useWorkspace()
   return error || notice ? <div className="storage-banner" role="alert">{notice && <p>{notice}</p>}{error && <p>{error}</p>}<button onClick={() => void refresh()}>重试读取</button></div> : null
 }
 export function FolderNavigation() {
-  const { interviews } = useWorkspace(); const [params] = useSearchParams()
-  return <FolderNavigationView interviews={interviews} selection={params.get('role') ?? undefined} />
+  const { interviews, journeys } = useWorkspace(); const [params] = useSearchParams()
+  return <FolderNavigationView interviews={interviews} journeys={journeys} selection={params.get('role') ?? undefined} />
 }
-export function FolderNavigationView({ interviews, selection }: { interviews: Interview[]; selection?: string }) {
-  const groups = roleGroups(interviews)
-  return <nav className="folder-list" aria-label="岗位方向"><Link className={`folder-item ${selection === undefined ? 'selected' : ''}`} to="/history">All Interviews <span className="folder-count">{interviews.length}</span></Link><Link className={`folder-item ${selection === '' ? 'selected' : ''}`} to={roleHistoryLink('')}>Uncategorized <span className="folder-count">{interviews.filter(i => !roleKey(i.role)).length}</span></Link>{groups.map(g => <Link className={`folder-item ${selection === g.key ? 'selected' : ''}`} to={roleHistoryLink(g.key)} key={g.key}><span className="role-nav-name">{g.name}</span><span className="folder-count">{g.count}</span></Link>)}</nav>
+export function FolderNavigationView({ interviews, journeys = [], selection }: { interviews: Interview[]; journeys?: InterviewJourney[]; selection?: string }) {
+  const groups = roleGroups(interviews, journeys)
+  return <nav className="folder-list" aria-label="岗位方向"><Link className={`folder-item ${selection === undefined ? 'selected' : ''}`} to="/history">All Interviews <span className="folder-count">{interviews.length}</span></Link>{groups.map(g => <Link className={`folder-item ${selection === g.key ? 'selected' : ''}`} to={roleHistoryLink(g.key)} key={g.key}><span className="role-nav-name">{g.name}</span><span className="folder-count">{g.count}</span></Link>)}</nav>
 }
 export function InterviewHistory() {
-  const { interviews, loading, error } = useWorkspace(); const [params] = useSearchParams()
-  return <InterviewHistoryView interviews={interviews} selection={params.get('role') ?? undefined} loading={loading} error={error} />
+  const { interviews, journeys, loading, error, refresh } = useWorkspace()
+  const [params] = useSearchParams()
+  return <InterviewHistoryView interviews={interviews} journeys={journeys} selection={params.get('role') ?? undefined} loading={loading} error={error} refresh={refresh} />
 }
-export function InterviewHistoryView({ interviews, selection, loading = false, error = '' }: { interviews: Interview[]; selection?: string; loading?: boolean; error?: string }) {
-  const groups = roleGroups(interviews); const records = filterRoleInterviews(interviews, selection)
-  const title = selection === undefined ? 'All Interviews' : selection === '' ? 'Uncategorized' : groups.find(g => g.key === selection)?.name ?? '岗位历史'
-  return <section className="role-history">
-      <div className="role-results"><div className="role-results-heading"><h2>{title}</h2><span>{records.length} 场面试</span></div>
-      {loading ? <p className="role-empty" role="status">正在读取历史记录…</p> : error ? <p className="role-empty">历史记录暂不可用，请使用上方提示重试。</p> : !records.length ? <div className="role-empty" role="status"><div className="role-empty-mark">↗</div><h3>{interviews.length ? '这个岗位下还没有面试' : '你的下一次复盘，从这里开始'}</h3><p>上传录音并填写 Target Role，面试将自动归入对应岗位。</p><Link to="/upload">上传第一场面试 →</Link></div> : <ul className="role-interviews">{records.map(i => <li key={i.id}><Link className="role-interview-card" to={`/interview/${encodeURIComponent(i.id)}`}><div className="role-interview-top"><span className="role-company">{i.company || '未填写公司'}</span><time>{new Date(i.updatedAt).toLocaleDateString()}</time></div><h3>{i.role?.trim() || '未填写岗位'}</h3><div className="role-interview-meta"><span>{i.round || '未填写轮次'}</span><span>{({ analyzed: '复盘已完成', analyzing: '分析中', transcribed: '已转录', analysis_failed: '分析待重试', transcription_failed: '转录失败' })[i.status]}</span><span className="role-card-arrow">查看复盘 ↗</span></div></Link></li>)}</ul>}
-      </div></section>
+
+export function InterviewHistoryView({ interviews, journeys = [], selection, loading = false, error = '', refresh }: {
+  interviews: Interview[]; journeys?: InterviewJourney[]; selection?: string; loading?: boolean
+  error?: string; refresh?: () => Promise<void>
+}) {
+  const groups = roleGroups(interviews, journeys)
+  const records = filterRoleInterviews(interviews, selection)
+  const role = groups.find(group => group.key === selection)?.name
+  const title = selection === undefined ? 'All Interviews' : selection === '' ? 'Uncategorized' : role ?? '岗位历史'
+  const visibleJourneys = journeys.filter(journey => selection === undefined || journey.roleKey === selection)
+  const independent = records.filter(interview => !interview.journeyId)
+
+  const counts = new Map<string, number>()
+  for (const interview of records) {
+    if (interview.journeyId) counts.set(interview.journeyId, (counts.get(interview.journeyId) ?? 0) + 1)
+  }
+  return <section className="role-history history-workspace">
+    {selection !== undefined && <div className="workspace-crumb"><Icon name="folder" size={16} /><Link to="/history">历史记录</Link></div>}
+    <header className="workspace-heading">
+      <div className="workspace-heading-info">
+        <h1 tabIndex={-1} data-workspace-focus>{title}</h1>
+        <p>{visibleJourneys.length} 个招聘流程 · {records.length} 场面试</p>
+      </div>
+      <Link className="primary-button" to={role ? `/upload?role=${encodeURIComponent(role)}` : '/upload'}><Icon name="plus" size={17} />新建面试</Link>
+    </header>
+    {loading && !interviews.length && !journeys.length ? <p className="workspace-empty" role="status">正在读取历史记录…</p>
+      : error ? <p className="workspace-empty">历史记录暂不可用，请使用上方提示重试。</p> : <>
+        <section className="workspace-section workspace-journeys">
+          <div className="workspace-section-heading">
+            <div><h2>招聘流程 <span>{visibleJourneys.length}</span></h2><p>集中管理同一次招聘中的多轮面试。</p></div>
+            {refresh && selection !== '' && <NewJourneyButton key={selection ?? '/history'} role={role} refresh={refresh} />}
+          </div>
+          {visibleJourneys.length ? <ul className="workspace-journey-grid">
+            {visibleJourneys.map(journey => <JourneyCard key={journey.id} journey={journey} count={counts.get(journey.id) ?? 0}
+              showRole={selection === undefined} refresh={refresh} />)}
+          </ul> : <p className="workspace-empty">还没有招聘流程。</p>}
+        </section>
+        <section className="workspace-section">
+          <div className="workspace-section-heading">
+            <div><h2>独立面试 <span>{independent.length}</span></h2><p>尚未归入招聘流程的面试记录。</p></div>
+          </div>
+          {independent.length ? <ul className="workspace-interviews">{independent.map(interview =>
+            <StoredInterviewCard key={interview.id} interview={interview} journeys={journeys} refresh={refresh} showRole={selection === undefined} />
+          )}</ul> : <p className="workspace-empty">{records.length ? '没有独立面试。' : '还没有面试记录。'}</p>}
+        </section>
+      </>}
+  </section>
 }
