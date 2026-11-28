@@ -81,6 +81,37 @@ class AnalysisPipelineTests(unittest.TestCase):
             self.assertIn("严格按顺序", prompt)
             self.assertIn("每一项都必须同时包含 question 和 answer", call.call_args_list[0].args[0])
 
+    def test_analysis_metadata_changes_only_the_evaluation_prompt(self):
+        question, answer = "How does React state work?", "State stores values across renders."
+        transcript, extraction = grounded_extraction(question, answer)
+        evaluated = {"qa_analysis": [{"question": question, "answer": answer}]}
+        baseline_extraction = None
+        for metadata in (
+            {},
+            {"round": "Unknown"},
+            {"role": "Frontend Developer", "round": "Round 1"},
+            {"role": "Frontend Developer", "round": "Round 2"},
+            {"role": "Custom Research Lead", "round": "Round 4",
+             "jd": "Requires payroll experience", "company": "Example Co"},
+        ):
+            with self.subTest(metadata=metadata), patch.object(
+                main, "call_llm", side_effect=[json.dumps(extraction), json.dumps(evaluated)]
+            ) as call, patch.object(main, "analyze_capabilities", return_value=[]) as capability:
+                result = asyncio.run(main.analyze_transcript({"transcript": transcript, **metadata}))
+            self.assertEqual(result["qa_analysis"][0]["answer"], answer)
+            self.assertEqual([item.kwargs["stage"] for item in call.call_args_list],
+                             ["speaker_qa_extraction", "overall_question_analysis"])
+            self.assertEqual(capability.call_count, int("jd" in metadata))
+            extraction_prompt, evaluation_prompt = [item.args[0] for item in call.call_args_list]
+            if baseline_extraction is None:
+                baseline_extraction = extraction_prompt
+            self.assertEqual(extraction_prompt, baseline_extraction)
+            context = evaluation_prompt.split("元数据 JSON：", 1)[1].splitlines()[0]
+            self.assertEqual(json.loads(context), metadata)
+            self.assertIn("发生冲突时以实际问答为准", evaluation_prompt)
+            self.assertIn("不得因本场未考察的能力扣分", evaluation_prompt)
+            self.assertIn("不得仅因轮次更高而降低评价", evaluation_prompt)
+
     def test_role_extraction_and_qa_extraction_use_one_call(self):
         transcript, extraction = grounded_extraction("介绍一下自己", "我做过一个项目。")
         evaluated = {"qa_analysis": [{"question": "介绍一下自己", "answer": "我做过一个项目。"}]}
@@ -310,6 +341,23 @@ class AnalysisPipelineTests(unittest.TestCase):
 
 
 class CoachContextTests(unittest.TestCase):
+    def test_coach_metadata_reaches_whole_and_focused_prompts(self):
+        delta = SimpleNamespace(status_code=200, output=SimpleNamespace(choices=[]))
+        metadata = {"role": "Custom Role", "jd": "Review performance", "round": "Round 3"}
+        for focused in (False, True):
+            with self.subTest(focused=focused):
+                turn = {"role": "user", "content": "Earlier question"}
+                payload = {**metadata, "question": "How can I improve?", "history": [turn],
+                           "transcript": "" if focused else "What did you do? I ran a test.",
+                           "reference": "Question 1" if focused else "",
+                           "analysis": {"reference_detail": {"question": "What did you do?", "answer": "I ran a test."}}}
+                (_, _body), call = self.run_coach(payload, delta)
+                call.assert_called_once()
+                messages = call.call_args.kwargs["messages"]
+                context = messages[0]["content"].split("元数据 JSON：", 1)[1].splitlines()[0]
+                self.assertEqual(json.loads(context), metadata)
+                self.assertEqual(messages[1], turn)
+
     def run_coach(self, payload, model_call):
         scope = {
             "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",

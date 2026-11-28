@@ -21,7 +21,7 @@ const journeyDetails = { name: 'Hiring flow', company: 'Acme', role: 'Engineer',
 
 afterEach(async () => { await db.closeInterviewDatabaseForTests() })
 
-test('v2 to v3 adds Journey store and sparse index without rewriting interviews, folders or Coach', async () => {
+test('v2 to current version adds Journey store and sparse index without rewriting interviews, folders or Coach', async () => {
   const old = await openDB(dbName, 2, { upgrade(database) {
     database.createObjectStore('interviews', { keyPath: 'id' }).createIndex('folderId', 'folderId')
     database.createObjectStore('coachMessages', { keyPath: 'id' }).createIndex('interviewId', 'interviewId')
@@ -38,7 +38,7 @@ test('v2 to v3 adds Journey store and sparse index without rewriting interviews,
   assert.deepEqual(await loadInterviewReview(record.id), record)
   assert.deepEqual(await db.getCoachMessages(record.id), [message(record.id)])
   assert.deepEqual(await db.listFolders(), [folder])
-  const upgraded = await openDB(dbName, 3)
+  const upgraded = await openDB(dbName, 4)
   try {
     assert.ok(upgraded.objectStoreNames.contains('journeys'))
     const index = upgraded.transaction('interviews').store.index('journeyId')

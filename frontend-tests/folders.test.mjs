@@ -18,7 +18,7 @@ test('v1 upgrade preserves complete records and messages; old records are unclas
  assert.deepEqual(await db.getInterview('a'),record())
  assert.equal((await db.getCoachMessages('a'))[0].id,'m')
  assert.equal((await db.listInterviewsByFolder()).length,1)
- const raw=await openDB(name,3);assert.ok(raw.objectStoreNames.contains('folders'));assert.equal(raw.transaction('interviews').store.index('folderId').unique,false);raw.close()
+ const raw=await openDB(name,4);assert.ok(raw.objectStoreNames.contains('folders'));assert.equal(raw.transaction('interviews').store.index('folderId').unique,false);raw.close()
 })
 test('folder CRUD trims names, rejects empty and case-insensitive duplicate names',async()=>{
  await assert.rejects(db.createFolder('  '),{code:'invalid_name'})
@@ -64,7 +64,7 @@ test('blocked upgrade rejects safely and can retry after old tab closes',async()
 })
 test('versionchange closes cached connection and notifies consumer',async()=>{
  await db.listFolders();const notices=[];const off=db.subscribeStorageNotices(n=>notices.push(n))
- const newer=await openDB(name,4);assert.ok(notices.includes('version_changed'));newer.close();off()
+ const newer=await openDB(name,5);assert.ok(notices.includes('version_changed'));newer.close();off()
 })
 test('aborted upgrade rolls back added store and index with old data intact',async()=>{
  const old=await seedV1();old.close()

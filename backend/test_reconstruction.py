@@ -24,6 +24,7 @@ class RefinementTests(unittest.TestCase):
                     context = dict(question='前端构建工具使用情况？', answer=answer, role='前端工程师', jd='需要 Webpack 迁移经验')
                     request = dict(context, questionId='q1')
                     if name == 'contaminated_feedback':
+                        context['round'] = request['round'] = 'Round 2'
                         request['feedback'] = json.dumps({'example': '主导遗留 CRM 迁移，首屏 JS 降低 35%。'}, ensure_ascii=False)
                     # A fixture for the JSON contract, independent of model grounding quality.
                     with patch.object(main, 'call_llm', return_value=json.dumps(self.sample())) as model:

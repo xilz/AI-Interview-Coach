@@ -57,11 +57,17 @@ export interface Interview {
 export interface CoachMessage {
   id: string
   interviewId: string
+  questionKey?: string
   role: 'user' | 'assistant'
   content: string
   error?: boolean
   incomplete?: boolean
   createdAt: string
+}
+
+export interface JourneyCoachMessage extends Omit<CoachMessage, 'interviewId' | 'questionKey'> {
+  journeyId: string
+  contextVersion: string
 }
 
 export type EvidenceType = 'supporting' | 'limiting' | 'contradictory'

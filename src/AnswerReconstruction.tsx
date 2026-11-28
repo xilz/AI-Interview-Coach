@@ -28,7 +28,7 @@ export function AnswerReconstruction({ interview, question, answer, index }: { i
       const stored = (await getInterview(interview.id))?.reconstructions?.[questionId]
       let generated = validRefinement(stored, questionId) ? stored : undefined
       if (!generated) {
-        const response = await fetch('http://127.0.0.1:8000/api/interviews/reconstruct', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questionId, question, answer, role: interview.role || '', jd: (interview.jd || '').slice(0, 10000) }) })
+        const response = await fetch('http://127.0.0.1:8000/api/interviews/reconstruct', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questionId, question, answer, role: interview.role || '', round: interview.round?.slice(0, 200), jd: (interview.jd || '').slice(0, 10000) }) })
         if (!response.ok) throw new Error('回答优化失败，请稍后重试。')
         generated = await response.json()
         if (!validRefinement(generated, questionId)) throw new Error('返回格式异常，请重试。')

@@ -2,6 +2,7 @@ export interface AnalysisContext {
   transcript: string
   jd?: string | null
   role?: string | null
+  company?: string | null
   round?: string | null
 }
 
@@ -10,6 +11,7 @@ export function normalizeAnalysisContext(context: AnalysisContext) {
     transcript: context.transcript,
     jd: context.jd?.trim() ?? '',
     role: context.role?.trim() ?? '',
+    company: context.company?.trim() ?? '',
     round: context.round?.trim() ?? '',
   }
 }

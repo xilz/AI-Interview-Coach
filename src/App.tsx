@@ -8,8 +8,8 @@ import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { combineIssueAndEvidence, getNextTimeContent, getOverallAssessment, getSummaryPoints, hasAssessableAnswer, isAssessmentLevel, removeRepeatedFeedback } from './reviewFormatting'
-import { scrollContainerToBottom } from './coachScroll'
-import { getInterview, getCoachMessages, saveCoachMessages, updateInterview } from './storage/db'
+import { CoachBar } from './CoachBar'
+import { getInterview, updateInterview } from './storage/db'
 import { migrateLegacyInterview } from './storage/migrate'
 import { loadInterviewReview, shouldSkipAnalysis } from './storage/recovery'
 import { fetchWithTimeout } from './request'
@@ -19,7 +19,7 @@ import { InterviewPersistenceError, persistAnalysis } from './storage/analysis'
 import { JourneyForm, JourneyOverview } from './InterviewJourney'
 import { interviewRounds, journeyLink, journeyUploadDefaults } from './journeyModel'
 import { useWorkspace } from './workspaceContext'
-import type { CoachMessage as StoredCoachMessage, Interview, InterviewAnalysis, InterviewJourney } from './storage/types'
+import type { Interview, InterviewAnalysis, InterviewJourney } from './storage/types'
 import './App.css'
 
 function Shell({ children }: { children: ReactNode }) {
@@ -344,7 +344,7 @@ type AnalysisRequest = {
 
 const analysisRequestsInFlight = new Map<string, AnalysisRequest>()
 
-function subscribeToAnalysis(interview: Pick<Interview, 'transcript' | 'jd' | 'role' | 'round'>) {
+function subscribeToAnalysis(interview: Pick<Interview, 'transcript' | 'jd' | 'role' | 'round' | 'company'>) {
   const context = normalizeAnalysisContext(interview)
   const requestKey = analysisRequestKey(interview)
   let entry = analysisRequestsInFlight.get(requestKey)
@@ -703,7 +703,11 @@ function Overview() {
       </section>
 
     </div>
-      <CoachBar reference={coachReference} interviewData={interviewData} open={coachOpen} onOpenChange={setCoachOpen} />
+      <CoachBar key={JSON.stringify([interviewData.id, coachReference])} reference={coachReference} interviewData={interviewData} open={coachOpen}
+        onOpenChange={open => {
+          if (open) setCoachReference('')
+          setCoachOpen(open)
+        }} />
     </div>
   )
 }
@@ -885,148 +889,6 @@ function QuestionCard({
       )}
     </div>
   )
-}
-
-type CoachMessage = Omit<StoredCoachMessage, 'id' | 'interviewId' | 'createdAt'>
-
-function trimCoachHistory(messages: CoachMessage[]) {
-  const maxChars = 8000
-  const recentMessages = messages.filter((message) => !message.error && message.content.trim()).slice(-12)
-  const selected: Array<{ role: 'user' | 'assistant'; content: string }> = []
-  let remaining = maxChars
-
-  for (const message of [...recentMessages].reverse()) {
-    if (remaining <= 0) break
-    const content = message.content.length > remaining
-      ? message.content.slice(-remaining)
-      : message.content
-    selected.push({ role: message.role, content })
-    remaining -= content.length
-  }
-
-  return selected.reverse()
-}
-
-function CoachBar({ reference, interviewData, open, onOpenChange }: { reference: string; interviewData: any; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const [prompt, setPrompt] = useState('')
-  const [messages, setMessages] = useState<CoachMessage[]>([])
-  const [loading, setLoading] = useState(false)
-  const messagesContainerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    let active = true
-    const interviewId = interviewData?.id
-    if (interviewId) void getCoachMessages(interviewId).then((stored) => {
-      if (active) setMessages(stored.map(({ role, content, error, incomplete }) => ({ role, content, error, incomplete })))
-    }).catch((error) => console.error('Coach history unavailable:', error))
-    return () => { active = false }
-  }, [interviewData?.id])
-
-  useEffect(() => {
-    if (open) scrollContainerToBottom(messagesContainerRef.current)
-  }, [messages, open])
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const question = prompt.trim()
-    if (!question || loading) return
-    const history = trimCoachHistory(messages)
-    const qaAnalysis = interviewData.analysis?.qa_analysis
-    const questionIndex = /^Question (\d+)$/.exec(reference)
-    const referenceDetail = questionIndex && Array.isArray(qaAnalysis)
-      ? qaAnalysis[Number(questionIndex[1]) - 1]
-      : null
-    const coachAnalysis = referenceDetail
-      ? { reference_detail: referenceDetail }
-      : { qa_analysis: Array.isArray(qaAnalysis) ? qaAnalysis : [] }
-    const userMessage: CoachMessage = { role: 'user', content: question }
-    const interviewId = interviewData.id as string
-    if (!interviewId) {
-      setMessages((current) => [...current, { role: 'user', content: question }, { role: 'assistant', content: '此面试记录缺少 ID，无法保存对话。', error: true }])
-      return
-    }
-    const turnId = crypto.randomUUID()
-    const userStored: StoredCoachMessage = { ...userMessage, id: `${turnId}:user`, interviewId, createdAt: new Date().toISOString() }
-    const assistantId = `${turnId}:assistant`
-    let streamedReply = ''
-    setMessages((current) => [...current, userMessage, { role: 'assistant', content: '' }])
-    void saveCoachMessages([userStored]).catch((error) => console.error('Coach message could not be saved:', error))
-    setPrompt('')
-    setLoading(true)
-
-    try {
-      const response = await fetch('http://127.0.0.1:8000/api/interviews/coach', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question,
-          reference,
-          history,
-          // A focused question has its full Q&A and feedback in referenceDetail.
-          // Whole-interview questions carry the transcript once, separately from analysis.
-          transcript: referenceDetail ? '' : interviewData.transcript,
-          analysis: coachAnalysis,
-        }),
-      })
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}))
-        throw new Error(errorData.error || '教练暂时无法回答，请稍后重试。')
-      }
-      if (!response.body) throw new Error('浏览器无法读取流式响应，请重试。')
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      let finished = false
-      while (!finished) {
-        const { value, done } = await reader.read()
-        buffer += decoder.decode(value, { stream: !done })
-        let delimiter = /\r?\n\r?\n/.exec(buffer)
-        while (delimiter?.index !== undefined) {
-          const rawEvent = buffer.slice(0, delimiter.index).replace(/\r/g, '')
-          buffer = buffer.slice(delimiter.index + delimiter[0].length)
-          const eventName = rawEvent.split('\n').find((line) => line.startsWith('event:'))?.slice(6).trim()
-          const dataLine = rawEvent.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).join('\n')
-          if (dataLine) {
-            const payload = JSON.parse(dataLine)
-            if (eventName === 'delta' && typeof payload.text === 'string') {
-              streamedReply += payload.text
-              setMessages((current) => current.map((item, index) => index === current.length - 1 ? { ...item, content: item.content + payload.text } : item))
-            }
-            if (eventName === 'error') throw new Error(payload.message || '生成回答时发生错误，请重试。')
-            if (eventName === 'done') finished = true
-          }
-          delimiter = /\r?\n\r?\n/.exec(buffer)
-        }
-        if (done) break
-      }
-      if (!finished) throw new Error('连接中断，回答没有完整生成。请重新提问。')
-      await saveCoachMessages([{ id: assistantId, interviewId, role: 'assistant', content: streamedReply, createdAt: new Date().toISOString() }])
-    } catch (err) {
-      console.error('Coach error:', err)
-      const errorMessage = err instanceof Error ? err.message : '回答失败，请重试。'
-      setMessages((current) => [...current.slice(0, -1), { role: 'assistant', content: errorMessage, error: true }])
-      void saveCoachMessages([{ id: assistantId, interviewId, role: 'assistant', content: streamedReply, error: true, incomplete: true, createdAt: new Date().toISOString() }]).catch((error) => console.error('Coach message could not be saved:', error))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return <>
-    {!open && <button className="coach-launch" onClick={() => onOpenChange(true)}><Icon name="spark" size={17}/> Ask AI Coach</button>}
-    {open && <><button className="coach-backdrop" aria-label="关闭 AI Coach" onClick={() => onOpenChange(false)}/><aside className="coach-panel" aria-label="AI Coach chat">
-      <header className="coach-header"><div><Icon name="spark" size={17}/><strong>AI Coach</strong></div><button className="coach-close" onClick={() => onOpenChange(false)} aria-label="收起 AI Coach">收起</button></header>
-      <div className="coach-session-context">{reference ? `围绕 ${reference} 交流` : '基于整场面试分析交流'}</div>
-      <div ref={messagesContainerRef} className="coach-messages" aria-live="polite">
-        {messages.length === 0 && <div className="coach-empty">你可以询问回答中的亮点、改进方式，或怎样更清楚地组织表达。</div>}
-        {messages.map((message, index) => <div key={index} className={`chat-row ${message.role} ${message.error ? 'chat-error' : ''}`}>
-          <div className="chat-bubble reading-prose">{message.role === 'assistant' ? <><ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>{loading && index === messages.length - 1 && <span className="typing-cursor"/>}{message.error && <button className="retry-message" onClick={() => setPrompt(messages[index - 1]?.content || '')}>重试此问题</button>}</> : message.content}</div>
-        </div>)}
-      </div>
-      <form className="coach-composer" onSubmit={handleSubmit}>
-        <textarea aria-label="向 AI Coach 提问" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Ask anything about your interview..." />
-        <div className="composer-footer"><small>点击发送按钮发送 · Enter 换行</small><button aria-label="发送消息" type="submit" disabled={!prompt.trim() || loading}>{loading ? <span className="spinner"/> : <Icon name="chevron" size={17}/>}</button></div>
-      </form>
-    </aside></>}
-  </>
 }
 
 function NotFound() { return <div className="not-found"><h1>Interview workspace</h1><p>This sample page is not available.</p><Link to="/">Back to workspace</Link></div> }

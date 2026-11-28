@@ -1,3 +1,4 @@
+import { CoachBar } from './CoachBar'
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { assignInterviewToJourney, createJourney, deleteInterview, deleteJourney, updateJourney } from './storage/db'
@@ -260,6 +261,7 @@ export function StoredInterviewCard({ interview, showSummary, showRole, journeys
 
 export function JourneyOverview() {
   const { id } = useParams()
+  const [openJourneyCoach, setOpenJourneyCoach] = useState<string>()
   const { interviews, journeys, loading, error, refresh } = useWorkspace()
   const journey = journeys.find(item => item.id === id)
   if (error || !journey) return <section className="role-history">
@@ -279,6 +281,7 @@ export function JourneyOverview() {
         <p>{journey.company || '未填写公司'}</p>
       </div>
       <Link className="primary-button" to={journeyUploadLink(journey.id)}><Icon name="plus" size={17} />追加面试</Link>
+      <button className="secondary-button journey-coach-entry" onClick={() => setOpenJourneyCoach(journey.id)}><Icon name="spark" size={17} />AI Coach</button>
       <JourneyActions key={journey.id} journey={journey} count={members.length} refresh={refresh} returnToRole />
     </header>
     <div className="workspace-overview-meta"><strong>{members.length} 场面试</strong>{rounds.length > 0 && <span>{rounds.join(' · ')}</span>}</div>
@@ -289,5 +292,9 @@ export function JourneyOverview() {
         {members.map(interview => <StoredInterviewCard key={interview.id} interview={interview} journeys={journeys} showSummary refresh={refresh} />)}
       </ol>}
     </section>
+    <div className="journey-coach">
+      <CoachBar key={journey.id} journey={journey} members={members} open={openJourneyCoach === journey.id}
+        onOpenChange={open => setOpenJourneyCoach(open ? journey.id : undefined)} />
+    </div>
   </section>
 }

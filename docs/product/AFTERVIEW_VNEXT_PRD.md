@@ -1,42 +1,37 @@
-# Afterview VNext — Personalized Interview Journey
+# Afterview VNext — Context-aware Interview Analysis
 
-## 产品定位与目标
+## 产品目标
 
-Afterview 帮助求职者基于真实面试录音复盘。VNext 的目标是让用户理解一次回答体现了哪些岗位能力、在连续轮次中有哪些有证据的变化，以及下一轮该练习什么。当前已核实的基础包括单场复盘、岗位历史分组、可选 JD 能力分析后端、逐题优化和单场 Coach。VNext 规划与开发顺序见下文，技术基础与差距见[技术审计](../engineering/VNEXT_TECHNICAL_AUDIT.md)。
+Afterview 帮助求职者基于真实面试录音复盘。本轮让既有 Overall Review 和 Question Feedback 根据目标岗位、JD 和轮次动态选择评价重点，沿用 Review 界面、操作流程、输出契约及 Relevance、Structure、Specificity、Depth、Communication 五维评价。
 
-## 已锁定决策与验收
+原计划的独立 Role-aware Capability Assessment、固定岗位模板、岗位能力卡片、岗位匹配分及历史补评入口取消。现有可选 JD Capability Assessment 后端行为继续保留。Progress Intelligence 暂缓。Journey-aware AI Coach 纳入 V2.0，简历上传和 Resume-aware Coaching 延至 V3.0。
 
-| # | 需求与验收结果（计划） |
-| --- | --- |
-| 1 | 评价可区分通用能力、岗位能力、JD 专属能力。JD 缺失时仍可评价前两者。 |
-| 2 | 首批覆盖 AI Product Manager、General Product Manager、Frontend Developer、Data Analyst、AI Application Developer。每个岗位有独立、版本化的能力模板。 |
-| 3 | 面试轮次是唯一的面试阶段输入。上传无必填 interview type。轮次辅助解释评价期望，证据决定能力状态。 |
-| 4 | 历史导航层级为 Target Role → Interview Journey → Interview Record。 |
-| 5 | 支持独立面试与 Journey 内面试，二者均可在历史中找到并进入原单场复盘。 |
-| 6 | 跨轮分析仅在用户明确请求时生成或更新。访问页面、上传或变更成员均不触发模型。 |
-| 7 | 现有记录保留，手动关联 Journey 后仍保有当时的角色、轮次、公司与 JD 快照。 |
-| 8 | 岗位能力展示 Strong、Adequate、Needs Improvement、Insufficient Evidence、Not Assessed。达到要求、表现充分和存在明确不足各有可回溯依据。证据无法支持判断时显示 Insufficient Evidence。尚未执行评估时显示 Not Assessed。 |
-| 9 | Overall Review 内有独立的岗位能力模块，保留原整体与逐题评价。 |
-| 10 | 可从上传流程及现有历史创建 Journey，历史记录可手动加入。 |
-| 11 | 点击 Journey 文件夹打开专属 Journey Overview，可进入其中的单场记录。 |
-| 12 | Progress Intelligence 输出基于多轮证据的定性变化、持续问题、证据不足和下一轮练习建议。本迭代无分数趋势图。 |
-| 13 | AI Coach 明示 This Interview / Entire Journey，由用户选择，引用范围随选择确定。 |
-| 14 | 用户可为历史面试按需补做岗位能力评估，刷新后可读，原复盘仍可访问。 |
-| 15 | 删除 Journey 后，其面试全部成为独立记录，原复盘、Refinement 和单场对话仍可打开。 |
+## 评价规则与验收
+
+- 依次以实际问题和候选人回答、JD 中与题目相关的要求、目标岗位、轮次为依据。背景冲突时以实际问答为准。Company 只用于理解背景，禁止推断公司招聘标准。背景缺失时沿用通用评价。
+- 岗位输入支持任意名称。例如 AI 产品岗位可关注用户洞察、产品决策、AI 技术、模型评测和产品价值。前端可关注技术准确性、框架、工程和性能，数据分析可关注分析逻辑、统计、指标和业务洞察，AI 开发可关注模型、技术选型、架构和实现。这些均为 Prompt 示例。
+- 一面可关注基础、项目和岗位相关性，二面可关注专业深度、复杂问题和决策依据，三面及更高的明确编号轮次可关注综合判断、取舍、业务及协作。其他或未知轮次依实际内容判断。轮次不对应固定面试类型，不因未考察能力或更高轮次扣分。
+- Overall Review 汇总实际表现、主要优势、关键问题和下一步准备。Question Feedback 根据题型选择重点。技术题看正确性和深度，项目题看实际职责、决策、执行和结果，行为题看真实情境、个人行动和反思。回答组织随题意调整。
+- Answer Refinement 使用问题、原回答、岗位、JD 和可选轮次。背景仅辅助组织与建议。原回答是候选人经历、知识、项目贡献和成果的唯一事实来源。Question Feedback 和 AI 示例均不得进入事实上下文。
+- AI Coach 在单场、单题和多轮对话中使用当前记录的岗位、JD 和轮次，沿用现有事实边界。单场和单题入口继续仅使用当前面试。
+
+## 工程范围
+
+复用当前请求、上下文构建与 Prompt。单场分析沿用模型调用路径和重试上限。Q&A Extraction 和 History Workspace 沿用现状。保留原历史记录与已有分析，不自动重跑。
+
+Journey V1 继续支持 Target Role → Interview Journey → Interview Record 导航，也保留独立面试。用户可在上传或历史侧创建 Journey、关联记录并从概览打开原复盘。记录保有自己的角色、轮次、公司和 JD 快照。删除 Journey 默认保留面试，并恢复为独立记录。
+
+离线验收覆盖元数据传递、缺失数据、证据优先级、旧输出兼容与模型调用路径。真实模型对照评测另行验证反馈的相关性、事实准确性和轮次公平性。
 
 
-## 范围与体验
+## V2.0 Journey AI Coach
 
-单场 Review 先呈现既有总体反馈，再呈现岗位维度、状态及对应原话。JD 对齐使用记录对应的 JD，缺失时该层无独立评价。轮次仅用于解释关注点，避免把未问过的能力判作不足。Journey Overview 聚合轮次和原复盘入口，展示可追溯到具体面试与原话的定性观察。跨轮输入变化时提示结果过期，保留显式更新入口。Coach 进入整段 Journey 时应标明引用来源，对话按范围恢复。
+Journey Overview 页首提供 AI Coach，入口决定范围，单题、单场与 Journey 沿用各自入口。新单题聊天按面试和问题保存，既有无法识别题号的消息仍可在单场查看。Journey 独立保存聊天，面板显示流程名称和实际纳入的场数、轮次与日期。打开、刷新、维护流程及编辑快捷问题均不会自动生成，主动发送每轮复用一次 Coach 模型和 SSE。没有有效面试时引导先完成复盘。
 
-范围外包括面试类型必填、自动跨轮再生成、分数趋势、模拟面试、云端同步及历史批量改写。
+每轮重读该流程当前成员的保存结果。仅使用可靠候选人原始问答作为事实证据，已有 Review 和 Question Feedback 用于定位问题。流程默认 JD 与各场历史 JD 分开使用。按真实问题与可比证据总结已发生的表现以及下一轮的准备方向，引用稳定 Interview ID、轮次、日期和题目。只有一场时不作跨轮判断，不把未考察能力或不同场次的综合分数当成进退证据，不预测通过率或推断公司的招聘标准。
 
-## 开发顺序
+上下文使用 24,000 UTF-8 字节预算，保留流程元数据、按日期选入场次核心 Review 与原始问答，按问题词重合度分配额外问答。模型收到纳入场次、有效场次及省略标志。最多传递当前证据版本的 12 条近期消息，累计 8,000 字符。证据版本随有效成员和可用事实变化，旧聊天保留并标记为基于历史上下文。流程重命名保留对话。
 
-1. Sprint 0 与 Sprint 0.1 完成技术审计、基线回归和证据完整性稳定。Answer Refinement 真实性优化已完成工程实现，重新生成、版本预览和 Coach 事实同步暂缓。
-2. Interview Journey V1 提前实施。交付岗位目录下独立流程、创建和上传入口、成员管理、删除确认、流程概览及 IndexedDB 无损升级。概览使用已有单场数据。带面试级联删除为显式例外，默认按决策 15 保留面试。
-3. 岗位模板、轮次辅助评价、独立模块和历史按需补评安排在 Journey V1 之后。
-4. 成员与证据契约稳定后，再实现显式跨轮分析和定性 Progress Intelligence。
-5. 最后实现 Coach 范围选择、来源引用及分范围会话恢复。
+IndexedDB v4 新增 Journey 聊天存储，保留面试聊天。删除流程时在同一事务清理 Journey 聊天并执行既有解绑或级联删除。消息写入事务检查流程是否仍存在。成员归属在客户端 IndexedDB 中校验，后端验证独立请求格式和长度。
 
-已锁定的产品决策继续适用。Journey V1 只涉及本地数据组织及管理。
+V2.0 本轮结束后进入 AI Evaluation、Bug Fix 与 Release。

@@ -11,10 +11,10 @@ test('same normalized analysis context reuses one in-flight entry', () => {
   assert.equal(requests.size, 1)
 })
 
-test('changing jd, role, or round creates an independent request', () => {
-  for (const field of ['jd', 'role', 'round']) {
+test('changing jd, role, round, or company creates an independent request', () => {
+  for (const field of ['jd', 'role', 'round', 'company']) {
     const requests = new Map()
-    const base = { transcript: 'same', jd: 'jd', role: 'role', round: 'round' }
+    const base = { transcript: 'same', jd: 'jd', role: 'role', round: 'round', company: 'company' }
     const first = getOrCreateInFlight(requests, base, () => ({}))
     const next = getOrCreateInFlight(requests, { ...base, [field]: `${base[field]}-different` }, () => ({}))
     assert.notEqual(first, next, field)
