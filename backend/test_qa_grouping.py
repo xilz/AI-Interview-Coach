@@ -74,7 +74,7 @@ class GroupingTests(unittest.TestCase):
         with self.assertLogs('qa_grouping', level='WARNING') as captured, self.assertRaises(ValueError):
             prepare_groups({'qa_pairs': [pair]}, transcript)
         self.assertIn('category=ambiguous_match', captured.output[0])
-        self.assertIn('ambiguous=True', captured.output[0])
+        self.assertIn('candidate_count=2', captured.output[0])
         self.assertNotIn('对。', captured.output[0])
         pair['turns'][1]['start'] = transcript.rfind('对。')
         self.assertEqual(prepare_groups({'qa_pairs': [pair]}, transcript)['qa_pairs'][0]['turns'],
@@ -99,3 +99,49 @@ class GroupingTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     prepare_groups({'qa_pairs': pairs}, transcript)
                 self.assertIn(f'category={category}', captured.output[0])
+
+    def test_long_mixed_transcript_recovers_unique_horizontal_whitespace_verbatim(self):
+        filler = ('嗯。\n对。\n' * 3000)
+        original = 'I did not\u00a0\tuse Vite 😀。'
+        transcript = filler + '用过吗？\n' + original + '\nWhy?\n不确定。'
+        pair = self.group(transcript, [('interviewer', '用过吗？'), ('candidate', original),
+                                      ('interviewer', 'Why?'), ('candidate', '不确定。')])
+        for turn in pair['turns']:
+            turn.pop('start')
+        pair['turns'][1]['quote'] = 'I did not use Vite 😀。'
+        result = prepare_groups({'qa_pairs': [pair]}, transcript)['qa_pairs'][0]
+        self.assertEqual(result['turns'][1]['quote'], original)
+        self.assertEqual(result['turns'][1]['start'], transcript.index(original))
+        self.assertEqual(result['source_answer'], original + '\n不确定。')
+
+    def test_whitespace_repair_refuses_multiple_candidates_and_cross_line_merge(self):
+        for transcript, category in [('A  B\nA\tB', 'ambiguous_whitespace'), ('A\nB', 'missing_text')]:
+            turn = {'role': 'candidate', 'quote': 'A B'}
+            pair = {'turns': [turn], 'answer': 'model answer'}
+            with self.subTest(category=category), self.assertLogs('qa_grouping') as logs, self.assertRaises(ValueError):
+                prepare_groups({'qa_pairs': [pair]}, transcript)
+            self.assertIn('category=' + category, logs.output[0])
+            self.assertNotIn('A B', logs.output[0])
+
+    def test_uncovered_text_is_diagnosed_and_duplicate_turn_is_rejected(self):
+        transcript = '问？\n嗯。\n答。'
+        pair = self.group(transcript, [('interviewer', '问？'), ('candidate', '答。')])
+        with self.assertLogs('qa_grouping', level='INFO') as logs:
+            prepare_groups({'qa_pairs': [pair]}, transcript)
+        self.assertIn('category=unreferenced_text', logs.output[0])
+        self.assertNotIn('嗯。', logs.output[0])
+        pair['turns'].append(pair['turns'][-1].copy())
+        with self.assertLogs('qa_grouping') as logs, self.assertRaises(ValueError):
+            prepare_groups({'qa_pairs': [pair]}, transcript)
+        self.assertIn('category=overlap', logs.output[0])
+
+    def test_unsupported_ids_do_not_substitute_for_source_and_invalid_offset_is_ignored(self):
+        transcript = '问？\n答。'
+        pair = self.group(transcript, [('interviewer', '问？'), ('candidate', '答。')])
+        pair['turns'][1]['start'] = 999
+        resolved = prepare_groups({'qa_pairs': [pair]}, transcript)['qa_pairs'][0]
+        self.assertEqual(resolved['turns'][1]['start'], transcript.index('答。'))
+        pair['turns'][1] = {'role': 'candidate', 'unit_id': '999', 'range': [0, 999]}
+        with self.assertLogs('qa_grouping') as logs, self.assertRaises(ValueError):
+            prepare_groups({'qa_pairs': [pair]}, transcript)
+        self.assertIn('category=missing_text', logs.output[0])

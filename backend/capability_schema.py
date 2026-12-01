@@ -92,6 +92,8 @@ def normalize_source(value):
 
 
 def candidate_source_fragments(pair, transcript):
+    if pair.get('answer_source') == 'semantic_v2':
+        return []
     if 'turns' not in pair and 'role_status' not in pair:
         # Compatibility for legacy Q&A with a verbatim contiguous answer.
         answer = pair.get('answer', '')

@@ -23,6 +23,11 @@ def grounded_extraction(question, answer):
 
 
 class AnalysisPipelineTests(unittest.TestCase):
+    def setUp(self):
+        protocol = patch.dict(main.os.environ, {"QA_EXTRACTION_PROTOCOL": "legacy"})
+        protocol.start()
+        self.addCleanup(protocol.stop)
+
     def test_extraction_result_requires_string_question_and_answer(self):
         valid = {"speakers": {"Speaker 0": "interviewer"}, "qa_pairs": [{"question": "Q", "answer": "A"}]}
         self.assertEqual(main._validate_extraction_result(valid)["qa_pairs"], valid["qa_pairs"])
@@ -58,6 +63,21 @@ class AnalysisPipelineTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "2 次尝试后仍无效"):
                 main._call_validated_json("prompt", "speaker_qa_extraction", main._validate_extraction_result)
         self.assertEqual(call.call_count, 2)
+
+    def test_source_retry_reports_positions_without_echoing_failed_quote(self):
+        transcript, extraction = grounded_extraction("Did you configure it?", "I did not configure it.")
+        invalid = json.loads(json.dumps(extraction))
+        invalid['qa_pairs'][0]['turns'][1]['quote'] = 'MODEL_ONLY_PRIVATE_MARKER'
+        with patch.object(main, 'call_llm', side_effect=[json.dumps(invalid), json.dumps(extraction)]) as call:
+            result = main._call_validated_json(
+                'extraction prompt', 'speaker_qa_extraction',
+                lambda value: main.prepare_groups(main._validate_extraction_result(value), transcript),
+            )
+        self.assertEqual(call.call_count, 2)
+        retry_prompt = call.call_args_list[1].args[0]
+        self.assertIn('category=missing_text group=0 turn=1 candidate_count=0', retry_prompt)
+        self.assertNotIn('MODEL_ONLY_PRIVATE_MARKER', retry_prompt)
+        self.assertEqual(result['qa_pairs'][0]['answer'], 'I did not configure it.')
 
     def test_primary_language_uses_dominant_transcript_script(self):
         self.assertEqual(main._detect_primary_language("我负责产品设计，使用 Python 做数据分析"), "Chinese")
@@ -377,6 +397,35 @@ class CoachContextTests(unittest.TestCase):
         with patch.object(main.dashscope.Generation, "call", return_value=iter([model_call])) as call:
             result = asyncio.run(consume())
         return result, call
+
+    def test_whole_coach_does_not_receive_raw_unreliable_candidate_evidence(self):
+        delta = SimpleNamespace(status_code=200, output=SimpleNamespace(choices=[]))
+        payload = {
+            "question": "How can I improve?", "transcript": "UNCERTAIN_EVIDENCE PRIVATE_RAW VERIFIED_ANSWER",
+            "analysis": {"qa_analysis": [
+                {"question": "Question A", "answer": "UNCERTAIN_EVIDENCE", "role_status": "uncertain"},
+                {"question": "Question B", "answer": "VERIFIED_ANSWER", "role_status": "inferred"},
+            ]},
+        }
+        (_, _), model = self.run_coach(payload, delta)
+        prompt = model.call_args.kwargs["messages"][0]["content"]
+        self.assertIn("VERIFIED_ANSWER", prompt)
+        self.assertNotIn("UNCERTAIN_EVIDENCE", prompt)
+        self.assertNotIn("PRIVATE_RAW", prompt)
+
+    def test_scoped_coach_works_without_transcript_and_omits_old_chat_evidence(self):
+        delta = SimpleNamespace(status_code=200, output=SimpleNamespace(choices=[]))
+        payload = {
+            "question": "What can I improve?",
+            "history": [{"role": "assistant", "content": "EXCLUDED_OLD_CONTEXT"}],
+            "analysis": {"analysis_scope_limited": True,
+                         "qa_analysis": [{"question": "Q", "answer": "SAFE_ONLY", "role_status": "inferred"}]},
+        }
+        (response, _), model = self.run_coach(payload, delta)
+        self.assertEqual(response.status_code, 200)
+        messages = model.call_args.kwargs["messages"]
+        self.assertIn("SAFE_ONLY", messages[0]["content"])
+        self.assertEqual(len(messages), 2)
 
     def test_compact_context_drops_duplicate_transcript_and_raw_qa_pairs(self):
         analysis = {

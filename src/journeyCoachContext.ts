@@ -23,16 +23,23 @@ export function journeyCoachInterviews(journeyId: string, interviews: Interview[
       const feedback = records(analysis.qa_analysis)
       const qa = records(analysis.qa_pairs).flatMap((pair, index) => {
         if (pair.role_status !== 'inferred' || !string(pair.question) || !string(pair.answer)) return []
-        const turns = records(pair.turns)
-        if (!turns.some(turn => turn.role === 'interviewer') ||
-            turns.some(turn => turn.role !== 'candidate' && turn.role !== 'interviewer')) return []
-        if (turns.some(turn => !string(turn.quote) || !item.transcript.includes(string(turn.quote)))) return []
-        const quotesFrom = (role: string) => turns.filter(turn => turn.role === role).map(turn => string(turn.quote)).join('\n')
-        const answer = quotesFrom('candidate')
-        if (!answer) return []
+        const semantic = pair.answer_source === 'semantic_v2' && analysis.answer_source === 'semantic_v2'
+        let question = string(pair.question)
+        let answer = string(pair.answer)
+        if (!semantic) {
+          const turns = records(pair.turns)
+          if (!turns.some(turn => turn.role === 'interviewer') ||
+              turns.some(turn => turn.role !== 'candidate' && turn.role !== 'interviewer')) return []
+          if (turns.some(turn => !string(turn.quote) || !item.transcript.includes(string(turn.quote)))) return []
+          const quotesFrom = (role: string) => turns.filter(turn => turn.role === role).map(turn => string(turn.quote)).join('\n')
+          question = quotesFrom('interviewer')
+          answer = quotesFrom('candidate')
+          if (!answer) return []
+        }
         const detail = feedback[index]
         return [{
-          question: quotesFrom('interviewer'), answer,
+          question, answer,
+          ...(semantic ? { answer_source: 'semantic_v2' as const } : {}),
           feedback: detail?.role_status === 'inferred' && detail.question === pair.question && detail.answer === pair.answer
             ? [string(detail.summary), ...records(detail.improvements).map(item => string(item.next_step))]
               .filter(Boolean).join('\n') : '',
@@ -80,6 +87,7 @@ export function buildJourneyCoachContext(journey: InterviewJourney, sources: Sou
   const query = new Set(terms(question))
   const score = (qa: Source['qa'][number]) => new Set(terms(qa.question + ' ' + qa.answer).filter(term => query.has(term))).size
   const compactQA = (qa: Source['qa'][number]) => ({
+    ...qa,
     question: clip(qa.question, 240), answer: clip(qa.answer, 1000), feedback: clip(qa.feedback, 300),
   })
   const admitted: { target: Source; remaining: Source['qa'] }[] = []

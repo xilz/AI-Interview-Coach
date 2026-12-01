@@ -7,6 +7,8 @@ export interface InterviewAnalysis {
   qa_analysis?: unknown[]
   capability_assessments?: CapabilityAssessment[]
   capability_assessment_status?: 'completed' | 'failed'
+  answer_source?: 'semantic_v2'
+  analysis_scope_limited?: boolean
   overall_assessment?: string
   overall_summary?: string
   overall_summary_points?: unknown[]

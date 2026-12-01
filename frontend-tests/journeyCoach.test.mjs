@@ -132,3 +132,23 @@ test('v3 upgrades without rewrites, chat scopes are separate, and a concurrent l
     assert.deepEqual(await upgraded.getAllFromIndex('journeyCoachMessages', 'journeyId', journey.id), [])
   } finally { upgraded.close() }
 })
+
+test('Journey accepts eligible semantic answers with source marker and excludes uncertain answers', () => {
+  const record = {
+    id: 'semantic', journeyId: 'case', status: 'analyzed', createdAt: '2026-12-01',
+    role: 'Engineer', round: 'First', transcript: 'Original retained transcript',
+    analysis: {
+      answer_source: 'semantic_v2',
+      qa_pairs: [
+        { question: 'Tools', answer: 'I have not used it.', role_status: 'inferred', answer_source: 'semantic_v2' },
+        { question: 'Unknown', answer: 'EXCLUDED', role_status: 'uncertain', answer_source: 'semantic_v2' },
+      ],
+    },
+  }
+  const sources = journeyCoachInterviews('case', [record])
+  assert.equal(sources[0].qa.length, 1)
+  const context = buildJourneyCoachContext({ id: 'case', name: 'Test', role: 'Engineer', company: '', defaultJd: '' }, sources, 'Tools')
+  assert.equal(context.interviews[0].qa[0].answer_source, 'semantic_v2')
+  assert.equal(context.interviews[0].qa[0].answer, 'I have not used it.')
+  assert.doesNotMatch(JSON.stringify(context), /EXCLUDED|Original retained transcript/)
+})

@@ -461,6 +461,11 @@ function Processing({ search }: { search: string }) {
         }
         if (cancelled) return
 
+        if (reanalyzeId && record.analysis && record.analysis.overall_assessment !== 'Not Assessed' &&
+            analysisData.analysis_scope_limited && analysisData.overall_assessment === 'Not Assessed') {
+          completedAnalysis.current = null
+          throw new Error('No interview responses could be reliably identified. Your previous review was kept.')
+        }
         setProgressState('preparing')
 
         try {
@@ -653,9 +658,6 @@ function Overview() {
           </span>
         </div>
 
-        {overallAssessment === 'Not Assessed' && interviewData.transcript?.trim() && (
-          <Link to={`/processing?reanalyze=${encodeURIComponent(interviewData.id)}`}>Retry analysis from saved transcript</Link>
-        )}
         {overallSummaryPoints.length > 0 && (
           <ul className="overview-summary-points">
             {overallSummaryPoints.map((point, index) => (
@@ -832,7 +834,7 @@ function QuestionCard({
           {detail?.role_status === 'uncertain' && <p className="qa-role-notice">说话人归属不确定，未评价此回答。</p>}
           {(typeof detail?.answer === 'string' && detail.answer.trim()) && (
             <div className="detail-section answer-section reading-prose">
-              <div className="eyebrow">YOUR ANSWER</div>
+              <div className="eyebrow">{detail.answer_source === 'semantic_v2' ? 'YOUR ANSWER · AI-ORGANIZED' : 'YOUR ANSWER'}</div>
               <p className="answer-verbatim">{detail.answer}</p>
             </div>
           )}

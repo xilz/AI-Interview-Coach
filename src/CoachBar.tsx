@@ -129,8 +129,12 @@ export function CoachBar({ reference = '', interviewData, journey, members, open
         if (reference && !questionKey) throw new Error('暂时无法读取此题的问答。')
         body = {
           question, reference, history: trimCoachHistory(messages),
-          transcript: detail ? '' : interviewData.transcript,
-          analysis: detail ? { reference_detail: detail } : { qa_analysis: qaAnalysis },
+          transcript: detail || interviewData.analysis?.analysis_scope_limited || interviewData.analysis?.answer_source === 'semantic_v2' ? '' : interviewData.transcript,
+          analysis: {
+            ...(detail ? { reference_detail: detail } : { qa_analysis: qaAnalysis }),
+            analysis_scope_limited: interviewData.analysis?.analysis_scope_limited,
+            answer_source: interviewData.analysis?.answer_source,
+          },
           role: interviewData.role, jd: interviewData.jd, round: interviewData.round,
         }
         save = (message, id) => saveCoachMessages([{ ...message, id, interviewId: interviewData.id, questionKey, createdAt: new Date().toISOString() }])

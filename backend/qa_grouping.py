@@ -15,14 +15,42 @@ answer仅汇集本组candidate发言；不把面试官的提示、问题或讲�
 def clean_display(text):
     return re.sub(r'(^|[\s，,。])(?:(?:嗯+|呃+|哦+)[，,\s]*)+', r'\1', text).strip()
 
-def _alignment_error(category, group, index, hint, expected, previous_end, exists, ambiguous):
-    logger.warning(
-        'Turn alignment failed category=%s group=%d turn=%d actual_start=%s '
-        'expected_start=%s previous_end=%d substring_exists=%s ambiguous=%s',
-        category, group, index, hint if type(hint) is int else None,
-        expected, previous_end, exists, ambiguous,
-    )
-    raise ValueError('原始对话必须按顺序匹配转录位置')
+class SourceAlignmentError(ValueError):
+    def __init__(self, category, group, turn, expected, actual, candidates, transcript_length, quote_length):
+        super().__init__('原始对话必须按顺序匹配转录位置')
+        self.diagnostic = (
+            f'category={category} group={group} turn={turn} candidate_count={candidates} '
+            f'expected_start={expected} actual_start={actual} '
+            f'transcript_length={transcript_length} quote_length={quote_length}'
+        )
+
+
+def _alignment_error(category, group, index, expected, actual, transcript, quote, candidates=None):
+    if candidates is None:
+        # Count overlapping occurrences without materializing the matches.
+        candidates = sum(1 for _ in re.finditer(r'(?=' + re.escape(quote) + ')', transcript)) if quote else 0
+    error = SourceAlignmentError(category, group, index, expected, actual, candidates, len(transcript), len(quote))
+    logger.warning('Turn alignment failed %s', error.diagnostic)
+    raise error
+
+
+def _recover_whitespace(quote, transcript):
+    # Only repair a globally unique match with identical non-whitespace characters
+    # and unchanged word boundaries. Restore the exact source slice.
+    # Preserve line boundaries, which may separate different speakers.
+    if any(char in quote for char in '\r\n\v\f\x85\u2028\u2029'):
+        return None, 0
+    horizontal_space = r'[^\S\r\n\v\f\x85\u2028\u2029]'
+    words = re.split(horizontal_space + '+', quote)
+    if len(words) < 2 or quote in transcript:
+        return None, 0
+    pattern = r'(?=(' + (horizontal_space + '+').join(map(re.escape, words)) + '))'
+    matches = re.finditer(pattern, transcript)
+    first = next(matches, None)
+    if first is None:
+        return None, 0
+    count = 1 + sum(1 for _ in matches)
+    return ((first.start(), first.group(1)) if count == 1 else None), count
 
 
 def _align_turns(pairs, transcript):
@@ -40,11 +68,19 @@ def _align_turns(pairs, transcript):
             anchor = (type(hint) is int and hint >= 0 and isinstance(quote, str)
                       and transcript.startswith(quote, hint))
             quote = (quote if anchor else quote.strip()) if isinstance(quote, str) else ''
-            pending.append((group, index, turn, quote, hint, anchor))
+            candidates = 0
+            if not anchor and quote:
+                recovered, candidates = _recover_whitespace(quote, transcript)
+                if recovered:
+                    hint, quote = recovered
+                    anchor = True
+            pending.append((group, index, turn, quote, hint, anchor, candidates))
 
     earliest = []
     previous_start = previous_end = 0
-    for group, index, turn, quote, hint, anchor in pending:
+    for group, index, turn, quote, hint, anchor, candidates in pending:
+        if candidates > 1:
+            _alignment_error('ambiguous_whitespace', group, index, previous_end, None, transcript, quote, candidates)
         start = (hint if anchor else transcript.find(quote, previous_end)) if quote.strip() else -1
         if start < previous_end:
             first = transcript.find(quote) if quote.strip() else -1
@@ -52,8 +88,7 @@ def _align_turns(pairs, transcript):
             prior = hint if anchor and start >= 0 else last_before
             category = ('missing_text' if first < 0 else
                         'overlap' if prior >= 0 and prior + len(quote) > previous_start else 'out_of_order')
-            _alignment_error(category, group, index, hint, first if first >= 0 else None,
-                             previous_end, first >= 0, False)
+            _alignment_error(category, group, index, previous_end, prior if prior >= 0 else None, transcript, quote)
         earliest.append(start)
         previous_start = start
         previous_end = start + len(quote)
@@ -61,17 +96,28 @@ def _align_turns(pairs, transcript):
     # An unanchored match is unique only if its earliest and latest possible starts agree.
     next_start = len(transcript)
     latest_starts = []
-    for _, _, _, quote, hint, anchor in reversed(pending):
+    for _, _, _, quote, hint, anchor, _ in reversed(pending):
         next_start = hint if anchor else transcript.rfind(quote, 0, next_start)
         latest_starts.append(next_start)
 
     aligned = [[] for _ in pairs]
-    previous_end = 0
-    for (group, index, turn, quote, hint, _), start, latest in zip(pending, earliest, reversed(latest_starts)):
+    previous_end = uncovered = gaps = 0
+    for (group, index, turn, quote, _, _, _), start, latest in zip(pending, earliest, reversed(latest_starts)):
         if latest != start:
-            _alignment_error('ambiguous_match', group, index, hint, start, previous_end, True, True)
+            _alignment_error('ambiguous_match', group, index, start, latest, transcript, quote)
+        if transcript[previous_end:start].strip():
+            gaps += 1
+            uncovered += start - previous_end
         aligned[group].append({**turn, 'quote': quote, 'start': start})
         previous_end = start + len(quote)
+    if transcript[previous_end:].strip():
+        gaps += 1
+        uncovered += len(transcript) - previous_end
+    if gaps:
+        logger.info(
+            'Turn alignment coverage category=unreferenced_text gaps=%d uncovered_span_length=%d transcript_length=%d',
+            gaps, uncovered, len(transcript),
+        )
     return aligned
 
 

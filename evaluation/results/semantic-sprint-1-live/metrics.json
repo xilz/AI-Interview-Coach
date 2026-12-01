@@ -1,0 +1,49 @@
+[
+  {
+    "sample": "repeated",
+    "captured_result": null,
+    "current_validation": [
+      "category=meaningful_short_answer_skipped unit=27 skip=0",
+      "category=unaccounted_units unit=27 missing_count=1"
+    ],
+    "current_success": false,
+    "current_metrics": null,
+    "captured_token_latency": [
+      {
+        "input_tokens": 968,
+        "output_tokens": 287,
+        "latency_ms": 6885.64
+      },
+      {
+        "input_tokens": 1113,
+        "output_tokens": 223,
+        "latency_ms": 5305.82
+      }
+    ]
+  },
+  {
+    "sample": "mixed_unit",
+    "captured_result": {
+      "role_accuracy": 1.0,
+      "grouping_pairwise_f1": 1.0,
+      "reference_qa_coverage": 1.0
+    },
+    "current_validation": [
+      "passed"
+    ],
+    "current_success": true,
+    "current_metrics": {
+      "negative_retention": null,
+      "mixed_attributed_candidate": 0.0,
+      "eligible_candidate_coverage": null,
+      "role_accuracy": 1.0
+    },
+    "captured_token_latency": [
+      {
+        "input_tokens": 567,
+        "output_tokens": 71,
+        "latency_ms": 2067.14
+      }
+    ]
+  }
+]

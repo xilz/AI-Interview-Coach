@@ -24,6 +24,7 @@ class JourneyQuestion(StrictPayload):
     question: NonBlank
     answer: NonBlank
     feedback: str
+    answer_source: Literal['semantic_v2'] | None = None
 
 
 class JourneyInterview(StrictPayload):

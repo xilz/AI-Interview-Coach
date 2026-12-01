@@ -1,0 +1,1465 @@
+{
+  "started_at": "2026-11-29T22:06:20.023995+08:00",
+  "head": "64c2d4a0d4963fd0ba3f8db3f60aa522d932f0c2",
+  "source_sha256": {
+    "backend/main.py": "1bc7abb39d6ad6fb6571221e33fd3ea74e6259229f3dfa6362a9e5cb65559509",
+    "backend/qa_grouping.py": "1e23147c1737cafb5e524d868d22819d12e8b366c37cf74970ec2e94fb1955b3",
+    "backend/qa_units.py": "2b2d77dc65c1e90b92910f58a909bbef6191a11b7e26cfcb5d7ca1c8a26c9bee",
+    "evaluation/compare_qa_extraction.py": "432fe4688b6670dfd2bf347165884d8baddd7de979a69411dc177e630542cb8a",
+    "evaluation/qa_dataset.py": "3e0af7ac471720656e6804b4247c0629bc4e46a5c95b6bf2bbbe76a58ad3fb1e",
+    "evaluation/qa_diagnostics.py": "25be6b4833b2e630d4c2e9862446b8155e1c2dc2c34d2c106749bc432dec1d4d",
+    "evaluation/qa_metrics.py": "60ff6e94622224014a460f917e98826a855304fdd620b8e65dd91d7092e4bdfe",
+    "evaluation/qa_unit_candidate.py": "462118b11e35a79b9dceb3a9eecb3b1a1c7b6adee5a44b849d75241d8d4bd749",
+    "evaluation/run_qa_experiment.py": "5c32a73201d6da59eb38c98e0b521c16a70fbad46c565e69735ef6e44e888b5d",
+    "evaluation/summarize.py": "49a8b119c76f00f541f31fb11cd1754bfc32961cbc225fa8151affbf5dc11d70",
+    "evaluation/test_qa_evaluation.py": "ea9d1ff77e25307a572060656d0e3b9c68f83d797c421f89d35a9f4020997c29"
+  },
+  "parameters": {
+    "model": "qwen-plus",
+    "result_format": "message",
+    "response_format": {
+      "type": "json_object"
+    }
+  },
+  "max_calls": 48,
+  "calls": 24,
+  "samples": [
+    {
+      "protocol": "legacy",
+      "sample": "simple",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:06:20.077912+08:00",
+          "response": "{\n  \"speakers\": {\"unlabeled\": \"unknown\"},\n  \"qa_pairs\": [\n    {\n      \"question\": \"项目经历或技术实践\",\n      \"answer\": \"我修复了路由。\",\n      \"role_status\": \"inferred\",\n      \"subtopics\": [],\n      \"turns\": [\n        {\n          \"role\": \"interviewer\",\n          \"quote\": \"你好。\"\n        },\n        {\n          \"role\": \"interviewer\",\n          \"quote\": \"你做了什么？\"\n        },\n        {\n          \"role\": \"candidate\",\n          \"quote\": \"我修复了路由。\"\n        }\n      ]\n    }\n  ]\n}",
+          "input_tokens": 818,
+          "output_tokens": 137,
+          "latency_ms": 3531.18,
+          "status_code": 200,
+          "request_id": "6fd58d3a-14c9-9331-aa24-98b43d83b66e"
+        }
+      ],
+      "result": {
+        "protocol": "legacy",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 3,
+              "role": "interviewer"
+            },
+            {
+              "start": 4,
+              "end": 10,
+              "role": "interviewer"
+            },
+            {
+              "start": 11,
+              "end": 18,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 0.8125,
+          "grouping_pairwise_f1": 0.7878787878787878,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 4.19,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 818,
+            "output_tokens": 137,
+            "latency_ms": 3531.18
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "legacy",
+      "sample": "followups",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:06:23.619529+08:00",
+          "response": "{\n  \"speakers\": {\"unlabeled\": \"unknown\"},\n  \"qa_pairs\": [\n    {\n      \"question\": \"前端构建框架选型\",\n      \"answer\": \"Vite。\",\n      \"role_status\": \"inferred\",\n      \"subtopics\": [\"框架名称\"],\n      \"turns\": [\n        {\n          \"role\": \"interviewer\",\n          \"quote\": \"用什么框架？\"\n        },\n        {\n          \"role\": \"candidate\",\n          \"quote\": \"Vite。\"\n        }\n      ]\n    },\n    {\n      \"question\": \"Vite 选型理由\",\n      \"answer\": \"开发服务器更快。\",\n      \"role_status\": \"inferred\",\n      \"subtopics\": [\"性能优势\"],\n      \"turns\": [\n        {\n          \"role\": \"interviewer\",\n          \"quote\": \"为什么？\"\n        },\n        {\n          \"role\": \"candidate\",\n          \"quote\": \"开发服务器更快。\"\n        }\n      ]\n    },\n    {\n      \"question\": \"前端性能监控方式\",\n      \"answer\": \"记录加载耗时。\",\n      \"role_status\": \"inferred\",\n      \"subtopics\": [\"监控手段\"],\n      \"turns\": [\n        {\n          \"role\": \"interviewer\",\n          \"quote\": \"如何监控？\"\n        },\n        {\n          \"role\": \"candidate\",\n          \"quote\": \"记录加载耗时。\"\n        }\n      ]\n    }\n  ]\n}",
+          "input_tokens": 828,
+          "output_tokens": 302,
+          "latency_ms": 7039.25,
+          "status_code": 200,
+          "request_id": "2c36d4ca-5d6a-9ed8-a629-52dcfff064e5"
+        }
+      ],
+      "result": {
+        "protocol": "legacy",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 6,
+              "role": "interviewer"
+            },
+            {
+              "start": 6,
+              "end": 11,
+              "role": "candidate"
+            }
+          ],
+          [
+            {
+              "start": 11,
+              "end": 15,
+              "role": "interviewer"
+            },
+            {
+              "start": 15,
+              "end": 23,
+              "role": "candidate"
+            }
+          ],
+          [
+            {
+              "start": 23,
+              "end": 28,
+              "role": "interviewer"
+            },
+            {
+              "start": 28,
+              "end": 35,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 0.7391304347826086,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 2.25,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 828,
+            "output_tokens": 302,
+            "latency_ms": 7039.25
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "legacy",
+      "sample": "repeated",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:06:30.665669+08:00",
+          "response": "{\n  \"speakers\": {\"unlabeled\": \"unknown\"},\n  \"qa_pairs\": [\n    {\n      \"question\": \"是否做过相关工作\",\n      \"answer\": \"没有\",\n      \"role_status\": \"inferred\",\n      \"subtopics\": [\"实践经历\"],\n      \"turns\": [\n        {\"role\": \"interviewer\", \"quote\": \"做过吗？\"},\n        {\"role\": \"candidate\", \"quote\": \"嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。\"},\n        {\"role\": \"candidate\", \"quote\": \"没有。\"}\n      ]\n    },\n    {\n      \"question\": \"是否配置过相关系统或工具\",\n      \"answer\": \"没有\",\n      \"role_status\": \"inferred\",\n      \"subtopics\": [\"配置经验\"],\n      \"turns\": [\n        {\"role\": \"interviewer\", \"quote\": \"配置过吗？\"},\n        {\"role\": \"candidate\", \"quote\": \"嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。嗯。\"},\n        {\"role\": \"candidate\", \"quote\": \"没有。\"}\n      ]\n    }\n  ]\n}",
+          "input_tokens": 918,
+          "output_tokens": 307,
+          "latency_ms": 7191.87,
+          "status_code": 200,
+          "request_id": "743911e1-f481-9391-8135-1e04f801613e"
+        }
+      ],
+      "result": {
+        "protocol": "legacy",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 4,
+              "role": "interviewer"
+            },
+            {
+              "start": 4,
+              "end": 54,
+              "role": "candidate"
+            },
+            {
+              "start": 54,
+              "end": 57,
+              "role": "candidate"
+            }
+          ],
+          [
+            {
+              "start": 57,
+              "end": 62,
+              "role": "interviewer"
+            },
+            {
+              "start": 62,
+              "end": 112,
+              "role": "candidate"
+            },
+            {
+              "start": 112,
+              "end": 115,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 1.0,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 1.63,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 918,
+            "output_tokens": 307,
+            "latency_ms": 7191.87
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "legacy",
+      "sample": "rapid_switches",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:06:37.864828+08:00",
+          "response": "{\n  \"speakers\": {\"unlabeled\": \"unknown\"},\n  \"qa_pairs\": [\n    {\n      \"question\": \"任务完成状态确认\",\n      \"answer\": \"没有。\",\n      \"role_status\": \"inferred\",\n      \"subtopics\": [],\n      \"turns\": [\n        {\n          \"role\": \"interviewer\",\n          \"quote\": \"完成了吗？\"\n        },\n        {\n          \"role\": \"candidate\",\n          \"quote\": \"没有。\"\n        }\n      ]\n    },\n    {\n      \"question\": \"缺失项识别\",\n      \"answer\": \"测试。\",\n      \"role_status\": \"inferred\",\n      \"subtopics\": [],\n      \"turns\": [\n        {\n          \"role\": \"interviewer\",\n          \"quote\": \"缺什么？\"\n        },\n        {\n          \"role\": \"candidate\",\n          \"quote\": \"测试。\"\n        }\n      ]\n    },\n    {\n      \"question\": \"责任归属确认\",\n      \"answer\": \"我。\",\n      \"role_status\": \"inferred\",\n      \"subtopics\": [],\n      \"turns\": [\n        {\n          \"role\": \"interviewer\",\n          \"quote\": \"谁负责？\"\n        },\n        {\n          \"role\": \"candidate\",\n          \"quote\": \"我。\"\n        }\n      ]\n    }\n  ]\n}",
+          "input_tokens": 822,
+          "output_tokens": 276,
+          "latency_ms": 6433.72,
+          "status_code": 200,
+          "request_id": "2e33bb2c-501b-973b-b4e5-8e5ab7cecfce"
+        }
+      ],
+      "result": {
+        "protocol": "legacy",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 5,
+              "role": "interviewer"
+            },
+            {
+              "start": 5,
+              "end": 8,
+              "role": "candidate"
+            }
+          ],
+          [
+            {
+              "start": 8,
+              "end": 12,
+              "role": "interviewer"
+            },
+            {
+              "start": 12,
+              "end": 15,
+              "role": "candidate"
+            }
+          ],
+          [
+            {
+              "start": 15,
+              "end": 19,
+              "role": "interviewer"
+            },
+            {
+              "start": 19,
+              "end": 21,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 0.46715328467153283,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 7.41,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 822,
+            "output_tokens": 276,
+            "latency_ms": 6433.72
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "legacy",
+      "sample": "unpunctuated",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:06:44.312856+08:00",
+          "response": "{\n  \"speakers\": {\"unlabeled\": \"unknown\"},\n  \"qa_pairs\": [\n    {\n      \"question\": \"请讲一次发布过程\",\n      \"answer\": \"我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更\",\n      \"role_status\": \"inferred\",\n      \"subtopics\": [],\n      \"turns\": [\n        {\n          \"role\": \"interviewer\",\n          \"quote\": \"请讲一次发布过程\"\n        },\n        {\n          \"role\": \"candidate\",\n          \"quote\": \"我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更 我先核对数据再通知同事最后记录变更\"\n        }\n      ]\n    }\n  ]\n}",
+          "input_tokens": 1293,
+          "output_tokens": 1066,
+          "latency_ms": 23920.68,
+          "status_code": 200,
+          "request_id": "27bc84a6-de15-9c71-ba29-21307ffbdc63"
+        }
+      ],
+      "result": {
+        "protocol": "legacy",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 8,
+              "role": "interviewer"
+            },
+            {
+              "start": 9,
+              "end": 728,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 1.0,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 2.47,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 1293,
+            "output_tokens": 1066,
+            "latency_ms": 23920.68
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "legacy",
+      "sample": "mixed_unit",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:07:08.241766+08:00",
+          "response": "{\n  \"speakers\": {\"unlabeled\": \"unknown\"},\n  \"qa_pairs\": [{\n    \"question\": \"项目技术选型与职责归属\",\n    \"answer\": \"这个项目用了什么？首先谁负责 我不确定是同事还是我\",\n    \"role_status\": \"uncertain\",\n    \"subtopics\": [\"技术栈询问\", \"责任分工确认\"],\n    \"turns\": [\n      {\"role\": \"unknown\", \"quote\": \"这个项目用了什么？首先谁负责\"},\n      {\"role\": \"unknown\", \"quote\": \"我不确定是同事还是我\"}\n    ]\n  }]\n}",
+          "input_tokens": 823,
+          "output_tokens": 127,
+          "latency_ms": 3258.54,
+          "status_code": 200,
+          "request_id": "5ccf90c1-6478-940a-978c-cb261e33c1b8"
+        }
+      ],
+      "result": {
+        "protocol": "legacy",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 14,
+              "role": "unknown"
+            },
+            {
+              "start": 15,
+              "end": 25,
+              "role": "unknown"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 0.625,
+          "grouping_pairwise_f1": 1.0,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 1.76,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 823,
+            "output_tokens": 127,
+            "latency_ms": 3258.54
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "legacy",
+      "sample": "bilingual_negation",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:07:11.509609+08:00",
+          "response": "{\n  \"speakers\": {\"unlabeled\": \"unknown\"},\n  \"qa_pairs\": [\n    {\n      \"question\": \"是否部署过该系统\",\n      \"answer\": \"没有 deploy 😀。I only tested it locally.\",\n      \"role_status\": \"inferred\",\n      \"subtopics\": [\"部署实践\"],\n      \"turns\": [\n        {\n          \"role\": \"interviewer\",\n          \"quote\": \"Did you deploy it?\"\n        },\n        {\n          \"role\": \"candidate\",\n          \"quote\": \"没有 deploy 😀。I only tested it locally.\"\n        }\n      ]\n    }\n  ]\n}",
+          "input_tokens": 822,
+          "output_tokens": 128,
+          "latency_ms": 3360.07,
+          "status_code": 200,
+          "request_id": "3eb3c4d6-0ee1-9cc7-b2ab-7e5989671807"
+        }
+      ],
+      "result": {
+        "protocol": "legacy",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 18,
+              "role": "interviewer"
+            },
+            {
+              "start": 19,
+              "end": 56,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 1.0,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 1.14,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 822,
+            "output_tokens": 128,
+            "latency_ms": 3360.07
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "legacy",
+      "sample": "long",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:07:14.879524+08:00",
+          "response": null,
+          "input_tokens": null,
+          "output_tokens": null,
+          "latency_ms": 300049.69,
+          "provider_error": "ReadTimeout"
+        }
+      ],
+      "result": {
+        "protocol": "legacy",
+        "success": false,
+        "first_attempt_success": false,
+        "attempt_validation": [
+          "ReadTimeout"
+        ],
+        "terminal_error_category": "RuntimeError",
+        "validation_error_categories": [],
+        "qa_coverage": 0.0,
+        "groups": [],
+        "semantic": null,
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 3.33,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": null,
+            "output_tokens": null,
+            "latency_ms": 300049.69
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "ids",
+      "sample": "simple",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:12:14.944119+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"qa_pairs\":[{\"question\":\"工作内容\",\"role_status\":\"inferred\",\"subtopics\":[],\"turns\":[{\"role\":\"interviewer\",\"start_unit\":2,\"end_unit\":2},{\"role\":\"candidate\",\"start_unit\":3,\"end_unit\":3}]}],\"skipped\":[{\"start_unit\":1,\"end_unit\":1,\"reason\":\"greeting\"}]}",
+          "input_tokens": 458,
+          "output_tokens": 82,
+          "latency_ms": 2418.32,
+          "status_code": 200,
+          "request_id": "8834980b-4388-991e-88b8-f141120d3eb8"
+        }
+      ],
+      "result": {
+        "protocol": "ids",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 0.8125,
+        "groups": [
+          [
+            {
+              "start": 4,
+              "end": 10,
+              "role": "interviewer"
+            },
+            {
+              "start": 11,
+              "end": 18,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 1.0,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 2.64,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 458,
+            "output_tokens": 82,
+            "latency_ms": 2418.32
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "ids",
+      "sample": "followups",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:12:17.372905+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"qa_pairs\":[{\"question\":\"前端构建框架选型\",\"role_status\":\"inferred\",\"subtopics\":[],\"turns\":[{\"role\":\"interviewer\",\"start_unit\":1,\"end_unit\":1},{\"role\":\"candidate\",\"start_unit\":2,\"end_unit\":2}]},{\"question\":\"构建框架选型依据\",\"role_status\":\"inferred\",\"subtopics\":[],\"turns\":[{\"role\":\"interviewer\",\"start_unit\":3,\"end_unit\":3},{\"role\":\"candidate\",\"start_unit\":4,\"end_unit\":4}]},{\"question\":\"前端性能监控方式\",\"role_status\":\"inferred\",\"subtopics\":[],\"turns\":[{\"role\":\"interviewer\",\"start_unit\":5,\"end_unit\":5},{\"role\":\"candidate\",\"start_unit\":6,\"end_unit\":6}]}],\"skipped\":[]}",
+          "input_tokens": 483,
+          "output_tokens": 173,
+          "latency_ms": 4161.47,
+          "status_code": 200,
+          "request_id": "95a4360b-933d-9c01-b283-2147ee8766df"
+        }
+      ],
+      "result": {
+        "protocol": "ids",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 6,
+              "role": "interviewer"
+            },
+            {
+              "start": 6,
+              "end": 11,
+              "role": "candidate"
+            }
+          ],
+          [
+            {
+              "start": 11,
+              "end": 15,
+              "role": "interviewer"
+            },
+            {
+              "start": 15,
+              "end": 23,
+              "role": "candidate"
+            }
+          ],
+          [
+            {
+              "start": 23,
+              "end": 28,
+              "role": "interviewer"
+            },
+            {
+              "start": 28,
+              "end": 35,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 0.7391304347826086,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 4.92,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 483,
+            "output_tokens": 173,
+            "latency_ms": 4161.47
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "ids",
+      "sample": "repeated",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:12:21.548883+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"qa_pairs\":[{\"question\":\"做过吗？\",\"role_status\":\"inferred\",\"subtopics\":[],\"turns\":[{\"role\":\"interviewer\",\"start_unit\":1,\"end_unit\":1},{\"role\":\"candidate\",\"start_unit\":2,\"end_unit\":26}]},{\"question\":\"配置过吗？\",\"role_status\":\"inferred\",\"subtopics\":[],\"turns\":[{\"role\":\"interviewer\",\"start_unit\":28,\"end_unit\":28},{\"role\":\"candidate\",\"start_unit\":29,\"end_unit\":53}]}],\"skipped\":[{\"start_unit\":27,\"end_unit\":27,\"reason\":\"non_speech\"},{\"start_unit\":54,\"end_unit\":54,\"reason\":\"non_speech\"}]}",
+          "input_tokens": 858,
+          "output_tokens": 160,
+          "latency_ms": 3904.25,
+          "status_code": 200,
+          "request_id": "24dd65e0-8bee-9ac7-9c76-00d532a2b3c3"
+        }
+      ],
+      "result": {
+        "protocol": "ids",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 0.9478260869565217,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 4,
+              "role": "interviewer"
+            },
+            {
+              "start": 4,
+              "end": 54,
+              "role": "candidate"
+            }
+          ],
+          [
+            {
+              "start": 57,
+              "end": 62,
+              "role": "interviewer"
+            },
+            {
+              "start": 62,
+              "end": 112,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 0.9478260869565217,
+          "grouping_pairwise_f1": 0.945985401459854,
+          "reference_qa_coverage": 0.9478260869565217
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 2.25,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 858,
+            "output_tokens": 160,
+            "latency_ms": 3904.25
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "ids",
+      "sample": "rapid_switches",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:12:25.464278+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"qa_pairs\":[{\"question\":\"项目完成状态与缺口\",\"role_status\":\"inferred\",\"subtopics\":[],\"turns\":[{\"role\":\"interviewer\",\"start_unit\":1,\"end_unit\":1},{\"role\":\"candidate\",\"start_unit\":2,\"end_unit\":2}]},{\"question\":\"缺口内容\",\"role_status\":\"inferred\",\"subtopics\":[],\"turns\":[{\"role\":\"interviewer\",\"start_unit\":3,\"end_unit\":3},{\"role\":\"candidate\",\"start_unit\":4,\"end_unit\":4}]},{\"question\":\"责任归属\",\"role_status\":\"inferred\",\"subtopics\":[],\"turns\":[{\"role\":\"interviewer\",\"start_unit\":5,\"end_unit\":5},{\"role\":\"candidate\",\"start_unit\":6,\"end_unit\":6}]}],\"skipped\":[]}",
+          "input_tokens": 477,
+          "output_tokens": 168,
+          "latency_ms": 4029.0,
+          "status_code": 200,
+          "request_id": "394cfac5-699e-98bb-8c7c-8a5ca0e726d7"
+        }
+      ],
+      "result": {
+        "protocol": "ids",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 5,
+              "role": "interviewer"
+            },
+            {
+              "start": 5,
+              "end": 8,
+              "role": "candidate"
+            }
+          ],
+          [
+            {
+              "start": 8,
+              "end": 12,
+              "role": "interviewer"
+            },
+            {
+              "start": 12,
+              "end": 15,
+              "role": "candidate"
+            }
+          ],
+          [
+            {
+              "start": 15,
+              "end": 19,
+              "role": "interviewer"
+            },
+            {
+              "start": 19,
+              "end": 21,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 0.46715328467153283,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 1.88,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 477,
+            "output_tokens": 168,
+            "latency_ms": 4029.0
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "ids",
+      "sample": "unpunctuated",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:12:29.511528+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"qa_pairs\":[{\"question\":\"发布过程描述\",\"role_status\":\"inferred\",\"subtopics\":[],\"turns\":[{\"role\":\"interviewer\",\"start_unit\":1,\"end_unit\":1},{\"role\":\"candidate\",\"start_unit\":2,\"end_unit\":5}]}],\"skipped\":[]}",
+          "input_tokens": 943,
+          "output_tokens": 68,
+          "latency_ms": 1906.23,
+          "status_code": 200,
+          "request_id": "8b72b35b-74d8-9564-8c7c-68f609017b9e"
+        }
+      ],
+      "result": {
+        "protocol": "ids",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 9,
+              "role": "interviewer"
+            },
+            {
+              "start": 9,
+              "end": 729,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 1.0,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 1.86,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 943,
+            "output_tokens": 68,
+            "latency_ms": 1906.23
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "ids",
+      "sample": "mixed_unit",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:12:31.426064+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"qa_pairs\":[{\"question\":\"项目技术选型\",\"role_status\":\"inferred\",\"subtopics\":[],\"turns\":[{\"role\":\"interviewer\",\"start_unit\":1,\"end_unit\":1},{\"role\":\"candidate\",\"start_unit\":2,\"end_unit\":2}]}],\"skipped\":[]}",
+          "input_tokens": 457,
+          "output_tokens": 69,
+          "latency_ms": 2003.43,
+          "status_code": 200,
+          "request_id": "55f28482-c8a6-9d38-a820-82f39d107036"
+        }
+      ],
+      "result": {
+        "protocol": "ids",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 9,
+              "role": "interviewer"
+            },
+            {
+              "start": 9,
+              "end": 25,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 0.375,
+          "grouping_pairwise_f1": 1.0,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 1.47,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 457,
+            "output_tokens": 69,
+            "latency_ms": 2003.43
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "ids",
+      "sample": "bilingual_negation",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:12:33.442674+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"qa_pairs\":[{\"question\":\"Deployment status\",\"role_status\":\"inferred\",\"subtopics\":[],\"turns\":[{\"role\":\"interviewer\",\"start_unit\":1,\"end_unit\":1},{\"role\":\"candidate\",\"start_unit\":2,\"end_unit\":3}]}],\"skipped\":[]}",
+          "input_tokens": 462,
+          "output_tokens": 67,
+          "latency_ms": 1948.97,
+          "status_code": 200,
+          "request_id": "db674f5f-75a6-9024-a884-df9ca3d0aa30"
+        }
+      ],
+      "result": {
+        "protocol": "ids",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 18,
+              "role": "interviewer"
+            },
+            {
+              "start": 19,
+              "end": 56,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 1.0,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 6.32,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 462,
+            "output_tokens": 67,
+            "latency_ms": 1948.97
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "ids",
+      "sample": "long",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:12:35.413325+08:00",
+          "response": "{\n  \"speakers\": {\"unlabeled\": \"unknown\"},\n  \"qa_pairs\": [\n    {\n      \"question\": \"发布过程\",\n      \"role_status\": \"inferred\",\n      \"subtopics\": [],\n      \"turns\": [\n        {\n          \"role\": \"interviewer\",\n          \"start_unit\": 1,\n          \"end_unit\": 1\n        },\n        {\n          \"role\": \"candidate\",\n          \"start_unit\": 2,\n          \"end_unit\": 401\n        }\n      ]\n    },\n    {\n      \"question\": \"回滚经验\",\n      \"role_status\": \"inferred\",\n      \"subtopics\": [],\n      \"turns\": [\n        {\n          \"role\": \"interviewer\",\n          \"start_unit\": 402,\n          \"end_unit\": 402\n        },\n        {\n          \"role\": \"candidate\",\n          \"start_unit\": 403,\n          \"end_unit\": 403\n        }\n      ]\n    }\n  ],\n  \"skipped\": []\n}",
+          "input_tokens": 7563,
+          "output_tokens": 222,
+          "latency_ms": 5549.09,
+          "status_code": 200,
+          "request_id": "3dbaf7ab-da2a-9ad6-a3ea-f211cc9bab95"
+        }
+      ],
+      "result": {
+        "protocol": "ids",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 8,
+              "role": "interviewer"
+            },
+            {
+              "start": 9,
+              "end": 6409,
+              "role": "candidate"
+            }
+          ],
+          [
+            {
+              "start": 6410,
+              "end": 6417,
+              "role": "interviewer"
+            },
+            {
+              "start": 6417,
+              "end": 6427,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 0.997353691209171,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 19.41,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 7563,
+            "output_tokens": 222,
+            "latency_ms": 5549.09
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "unit",
+      "sample": "simple",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:12:40.990899+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"groups\":[{\"group_id\":1,\"question\":\"技术问题排查与修复\",\"role_status\":\"uncertain\",\"subtopics\":[\"路由问题\",\"系统修复\"]}],\"assignments\":[{\"unit_id\":1,\"group_id\":null,\"role\":null,\"skipped\":true,\"reason\":\"greeting\"},{\"unit_id\":2,\"group_id\":1,\"role\":\"interviewer\",\"skipped\":false,\"reason\":null},{\"unit_id\":3,\"group_id\":1,\"role\":\"candidate\",\"skipped\":false,\"reason\":null}]}",
+          "input_tokens": 273,
+          "output_tokens": 116,
+          "latency_ms": 2891.09,
+          "status_code": 200,
+          "request_id": "50d30338-8e56-9ec1-8b29-6ef3561ca44c"
+        }
+      ],
+      "result": {
+        "protocol": "unit",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 0.8125,
+        "groups": [
+          [
+            {
+              "start": 4,
+              "end": 10,
+              "role": "interviewer"
+            },
+            {
+              "start": 11,
+              "end": 18,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 1.0,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 3.24,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 273,
+            "output_tokens": 116,
+            "latency_ms": 2891.09
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "unit",
+      "sample": "followups",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:12:43.896925+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"groups\":[{\"group_id\":1,\"question\":\"前端构建与性能监控\",\"role_status\":\"uncertain\",\"subtopics\":[\"构建框架选择\",\"性能监控方法\"]}],\"assignments\":[{\"unit_id\":1,\"group_id\":1,\"role\":\"interviewer\",\"skipped\":false,\"reason\":null},{\"unit_id\":2,\"group_id\":1,\"role\":\"candidate\",\"skipped\":false,\"reason\":null},{\"unit_id\":3,\"group_id\":1,\"role\":\"interviewer\",\"skipped\":false,\"reason\":null},{\"unit_id\":4,\"group_id\":1,\"role\":\"candidate\",\"skipped\":false,\"reason\":null},{\"unit_id\":5,\"group_id\":1,\"role\":\"interviewer\",\"skipped\":false,\"reason\":null},{\"unit_id\":6,\"group_id\":1,\"role\":\"candidate\",\"skipped\":false,\"reason\":null}]}",
+          "input_tokens": 298,
+          "output_tokens": 190,
+          "latency_ms": 4564.67,
+          "status_code": 200,
+          "request_id": "1b38136b-cd2e-91ed-840a-ae824baf9163"
+        }
+      ],
+      "result": {
+        "protocol": "unit",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 6,
+              "role": "interviewer"
+            },
+            {
+              "start": 6,
+              "end": 11,
+              "role": "candidate"
+            },
+            {
+              "start": 11,
+              "end": 15,
+              "role": "interviewer"
+            },
+            {
+              "start": 15,
+              "end": 23,
+              "role": "candidate"
+            },
+            {
+              "start": 23,
+              "end": 28,
+              "role": "interviewer"
+            },
+            {
+              "start": 28,
+              "end": 35,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 0.6980306345733042,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 1.68,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 298,
+            "output_tokens": 190,
+            "latency_ms": 4564.67
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "unit",
+      "sample": "repeated",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:12:48.470053+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"groups\":[{\"group_id\":1,\"question\":\"经验确认：是否做过/配置过某项任务\",\"role_status\":\"uncertain\",\"subtopics\":[\"task_experience\",\"configuration_experience\"]}],\"assignments\":[{\"unit_id\":1,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":2,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":3,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":4,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":5,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":6,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":7,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":8,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":9,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":10,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":11,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":12,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":13,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":14,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":15,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":16,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":17,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":18,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":19,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":20,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":21,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":22,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":23,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":24,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":25,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":26,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":27,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":28,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":29,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":30,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":31,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":32,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":33,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":34,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":35,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":36,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":37,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":38,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":39,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":40,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":41,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":42,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":43,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":44,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":45,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":46,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":47,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":48,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":49,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":50,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":51,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":52,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":53,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":54,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null}]}",
+          "input_tokens": 673,
+          "output_tokens": 1337,
+          "latency_ms": 29931.57,
+          "status_code": 200,
+          "request_id": "43b74d91-9015-9b06-a8b8-05bb91a954fd"
+        }
+      ],
+      "result": {
+        "protocol": "unit",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 115,
+              "role": "unknown"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 0.0,
+          "grouping_pairwise_f1": 0.6627906976744186,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 3.78,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 673,
+            "output_tokens": 1337,
+            "latency_ms": 29931.57
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "unit",
+      "sample": "rapid_switches",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:13:18.417952+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"groups\":[{\"group_id\":1,\"question\":\"项目进度与职责分配\",\"role_status\":\"uncertain\",\"subtopics\":[\"任务完成状态\",\"缺失事项\",\"责任归属\"]}],\"assignments\":[{\"unit_id\":1,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":2,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":3,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":4,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":5,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":6,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null}]}",
+          "input_tokens": 292,
+          "output_tokens": 187,
+          "latency_ms": 4411.59,
+          "status_code": 200,
+          "request_id": "e6efe2c1-8e85-9531-9ebd-3762313c4115"
+        }
+      ],
+      "result": {
+        "protocol": "unit",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 21,
+              "role": "unknown"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 0.0,
+          "grouping_pairwise_f1": 1.0,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 1.65,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 292,
+            "output_tokens": 187,
+            "latency_ms": 4411.59
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "unit",
+      "sample": "unpunctuated",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:13:22.839459+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"groups\":[{\"group_id\":1,\"question\":\"请讲一次发布过程\",\"role_status\":\"uncertain\",\"subtopics\":[\"software release workflow\",\"data verification\",\"team communication\",\"change logging\"]}],\"assignments\":[{\"unit_id\":1,\"group_id\":1,\"role\":\"interviewer\",\"skipped\":false,\"reason\":null},{\"unit_id\":2,\"group_id\":1,\"role\":\"candidate\",\"skipped\":false,\"reason\":null},{\"unit_id\":3,\"group_id\":1,\"role\":\"candidate\",\"skipped\":false,\"reason\":null},{\"unit_id\":4,\"group_id\":1,\"role\":\"candidate\",\"skipped\":false,\"reason\":null},{\"unit_id\":5,\"group_id\":1,\"role\":\"candidate\",\"skipped\":false,\"reason\":null}]}",
+          "input_tokens": 758,
+          "output_tokens": 168,
+          "latency_ms": 4030.4,
+          "status_code": 200,
+          "request_id": "f5ca3ec6-e9b1-9d6f-aac3-6ef831743ff7"
+        }
+      ],
+      "result": {
+        "protocol": "unit",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 9,
+              "role": "interviewer"
+            },
+            {
+              "start": 9,
+              "end": 729,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 1.0,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 3.25,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 758,
+            "output_tokens": 168,
+            "latency_ms": 4030.4
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "unit",
+      "sample": "mixed_unit",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:13:26.885001+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"groups\":[{\"group_id\":1,\"question\":\"项目技术栈与职责归属\",\"role_status\":\"uncertain\",\"subtopics\":[\"技术选型\",\"责任分工\"]}],\"assignments\":[{\"unit_id\":1,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null},{\"unit_id\":2,\"group_id\":1,\"role\":\"unknown\",\"skipped\":false,\"reason\":null}]}",
+          "input_tokens": 272,
+          "output_tokens": 92,
+          "latency_ms": 2475.38,
+          "status_code": 200,
+          "request_id": "bd7d0823-ed80-96ae-af83-b654453220ac"
+        }
+      ],
+      "result": {
+        "protocol": "unit",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 25,
+              "role": "unknown"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 0.625,
+          "grouping_pairwise_f1": 1.0,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 1.15,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 272,
+            "output_tokens": 92,
+            "latency_ms": 2475.38
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "unit",
+      "sample": "bilingual_negation",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:13:29.376264+08:00",
+          "response": "{\"speakers\":{\"unlabeled\":\"unknown\"},\"groups\":[{\"group_id\":1,\"question\":\"Deployment status and testing scope\",\"role_status\":\"uncertain\",\"subtopics\":[\"deployment\",\"local testing\"]}],\"assignments\":[{\"unit_id\":1,\"group_id\":1,\"role\":\"interviewer\",\"skipped\":false,\"reason\":null},{\"unit_id\":2,\"group_id\":1,\"role\":\"candidate\",\"skipped\":false,\"reason\":null},{\"unit_id\":3,\"group_id\":1,\"role\":\"candidate\",\"skipped\":false,\"reason\":null}]}",
+          "input_tokens": 277,
+          "output_tokens": 114,
+          "latency_ms": 2839.95,
+          "status_code": 200,
+          "request_id": "933d1319-7198-968b-b4d8-cae6510624f6"
+        }
+      ],
+      "result": {
+        "protocol": "unit",
+        "success": true,
+        "first_attempt_success": true,
+        "attempt_validation": [
+          "passed"
+        ],
+        "terminal_error_category": null,
+        "validation_error_categories": [],
+        "qa_coverage": 1.0,
+        "groups": [
+          [
+            {
+              "start": 0,
+              "end": 18,
+              "role": "interviewer"
+            },
+            {
+              "start": 19,
+              "end": 56,
+              "role": "candidate"
+            }
+          ]
+        ],
+        "semantic": {
+          "role_accuracy": 1.0,
+          "grouping_pairwise_f1": 1.0,
+          "reference_qa_coverage": 1.0
+        },
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 2.18,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": 277,
+            "output_tokens": 114,
+            "latency_ms": 2839.95
+          }
+        ]
+      }
+    },
+    {
+      "protocol": "unit",
+      "sample": "long",
+      "attempts": [
+        {
+          "started_at": "2026-11-29T22:13:32.234601+08:00",
+          "response": null,
+          "input_tokens": null,
+          "output_tokens": null,
+          "latency_ms": 300246.77,
+          "provider_error": "ReadTimeout"
+        }
+      ],
+      "result": {
+        "protocol": "unit",
+        "success": false,
+        "first_attempt_success": false,
+        "attempt_validation": [
+          "ReadTimeout"
+        ],
+        "terminal_error_category": "RuntimeError",
+        "validation_error_categories": [],
+        "qa_coverage": 0.0,
+        "groups": [],
+        "semantic": null,
+        "attempts": 1,
+        "retries": 0,
+        "replay_ms": 103.03,
+        "captured_provider_metrics": [
+          {
+            "input_tokens": null,
+            "output_tokens": null,
+            "latency_ms": 300246.77
+          }
+        ]
+      }
+    }
+  ],
+  "finished_at": "2026-11-29T22:18:32.707067+08:00"
+}
